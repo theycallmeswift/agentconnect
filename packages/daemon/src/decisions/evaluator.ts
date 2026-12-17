@@ -12,7 +12,7 @@ import {
   type ProviderCredentialsRequest
 } from '@agentconnect.md/protocol'
 import { KeyServerError, type KeyGrant, type KeyServerClient } from '../key-server/client.js'
-import { evaluateTypesafe } from './typesafe.js'
+import { evaluateOpenrouter, evaluateTypesafe } from './typesafe.js'
 import { DecisionProviderError } from './provider.js'
 import { evaluateOpenai, openaiQuestion } from './openai.js'
 import {
@@ -156,11 +156,13 @@ export class DecisionEvaluator {
     }
   }
 
-  private cloudEndpoint(provider: string): { issuer: KeyServerClient; endpoint: string } | undefined {
+  private cloudEndpoint(
+    provider: string
+  ): { issuer: KeyServerClient; endpoint: string; provider: 'typesafe' | 'openai' } | undefined {
     if (provider !== 'typesafe' && provider !== 'openai') return undefined
     const endpoint = ProviderEndpoint.safeParse(this.deps.cloudEndpoints?.[provider])
     const issuer = endpoint.success ? this.deps.keyServer() : undefined
-    return issuer && endpoint.success ? { issuer, endpoint: endpoint.data } : undefined
+    return issuer && endpoint.success ? { issuer, endpoint: endpoint.data, provider } : undefined
   }
 
   close(): void {
@@ -190,7 +192,8 @@ export class DecisionEvaluator {
     const { agentId, evaluationId, decision } = input
     const orgId = this.deps.orgForAgent(agentId)
     if (!orgId) return unavailable('credentials')
-    const provider = decision.providerId === 'openai' ? 'openai' : 'typesafe'
+    const provider =
+      decision.providerId === 'openai' ? 'openai' : decision.providerId === 'openrouter' ? 'openrouter' : 'typesafe'
     let body: string
     let question: DecisionQuestion
     try {
@@ -213,7 +216,7 @@ export class DecisionEvaluator {
       if (cloud) {
         issuer = cloud.issuer
         grant = await issuer.issue(
-          { orgId, agentId, sessionId: `decision:${evaluationId}`, provider, ttlSeconds: 60 },
+          { orgId, agentId, sessionId: `decision:${evaluationId}`, provider: cloud.provider, ttlSeconds: 60 },
           signal
         )
         signal.throwIfAborted()
@@ -251,7 +254,8 @@ export class DecisionEvaluator {
       signal.throwIfAborted()
       if (this.deps.orgForAgent(agentId) !== orgId) return unavailable('credentials')
       input.onRawRequest?.(rawRequest)
-      const evaluate = provider === 'openai' ? evaluateOpenai : evaluateTypesafe
+      const evaluate =
+        provider === 'openai' ? evaluateOpenai : provider === 'openrouter' ? evaluateOpenrouter : evaluateTypesafe
       // Image responses keep only the validated answer below; error bodies can echo image payloads.
       const result = await evaluate(
         question,

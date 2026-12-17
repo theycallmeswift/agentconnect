@@ -81,11 +81,11 @@ describe('Provider keys configuration', () => {
   ])('offers %s while hiding providers without consumers', async (provider, name) => {
     mocks.fetchProviderKeys.mockResolvedValue([
       { ...empty, provider, name },
-      { ...empty, provider: 'openrouter', name: 'OpenRouter' }
+      { ...empty, provider: 'cloudflare', name: 'Cloudflare AI Gateway' }
     ])
     await render()
     expect(element.textContent).toContain(name)
-    expect(element.textContent).not.toContain('OpenRouter')
+    expect(element.textContent).not.toContain('Cloudflare')
     await click('Add key')
     await enterKey('example-openai-key')
     await click('Save')
@@ -160,16 +160,16 @@ describe('Provider keys configuration', () => {
     })
   })
 
-  it('hides providers nothing consumes yet, even when a key is already saved', async () => {
+  it('hides providers nothing consumes yet, even when a key is already saved, and offers OpenRouter for Decisions', async () => {
     const unused = (provider: string, name: string) => ({ ...configured, provider, name })
     mocks.fetchProviderKeys.mockResolvedValue([
       empty,
-      unused('openrouter', 'OpenRouter'),
+      { ...empty, provider: 'openrouter', name: 'OpenRouter' },
       unused('cloudflare', 'Cloudflare AI Gateway')
     ])
     await render()
     expect(element.textContent).toContain('TypeSafe (Jev)')
-    expect(element.textContent).not.toContain('OpenRouter')
+    expect(element.textContent).toContain('OpenRouter')
     expect(element.textContent).not.toContain('Cloudflare')
     expect(element.textContent).not.toContain('Configured')
   })

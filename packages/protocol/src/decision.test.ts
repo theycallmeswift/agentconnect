@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
+  choiceConfidence,
+  scoreConfidence,
   decisionProviderErrorMessage,
   isUnknownModelMessage,
   DECISION_AGENT_DESCRIPTION_MAX_BYTES,
@@ -1019,5 +1021,20 @@ describe('provider error messages', () => {
     expect(isUnknownModelMessage('state is too long')).toBe(false)
     expect(isUnknownModelMessage('Resource not found')).toBe(false)
     expect(isUnknownModelMessage(undefined)).toBe(false)
+  })
+})
+
+describe('confidence from a distribution', () => {
+  it('follows the Choice formula', () => {
+    expect(choiceConfidence([0.6, 0.3, 0.1])).toBeCloseTo(0.4)
+    expect(choiceConfidence([0.6, 0.2, 0.2])).toBeCloseTo(0.4)
+    expect(choiceConfidence([1, 0, 0])).toBe(1)
+    expect(choiceConfidence([0.5, 0.5])).toBe(0)
+  })
+
+  it('follows the Score formula, which counts distance from the likeliest level', () => {
+    expect(scoreConfidence([0, 0.5, 0.5])).toBeCloseTo(0.25)
+    expect(scoreConfidence([0.5, 0, 0.5])).toBe(0)
+    expect(scoreConfidence([0, 1, 0])).toBe(1)
   })
 })

@@ -84,6 +84,18 @@ export const DECISION_PROVIDER_PROFILES = [
     name: 'OpenAI',
     kind: 'openai',
     models: [{ id: 'gpt-6-luna', label: 'GPT-6 Luna', questionTypes: ['boolean', 'choice', 'score'] }]
+  },
+  {
+    // OpenRouter's Decisions API speaks the System One shape; model ids are OpenRouter slugs.
+    id: 'openrouter',
+    name: 'OpenRouter',
+    kind: 'openrouter',
+    models: [
+      { id: 'typesafe/jev-1.16', label: 'Jev 1.16', questionTypes: ['boolean', 'choice', 'score'] },
+      { id: 'typesafe/jev-1.14', label: 'Jev 1.14', questionTypes: ['boolean', 'choice', 'score'] },
+      { id: 'google/gemini-decision-2', label: 'Gemini Decision 2', questionTypes: ['boolean', 'choice', 'score'] },
+      { id: 'google/gemini-decision-1', label: 'Gemini Decision 1', questionTypes: ['boolean', 'choice', 'score'] }
+    ]
   }
 ] satisfies Array<{
   id: string
@@ -91,6 +103,23 @@ export const DECISION_PROVIDER_PROFILES = [
   kind: string
   models: Array<{ id: string; label: string; questionTypes: DecisionQuestion['type'][] }>
 }>
+
+/** Choice confidence from its distribution: how far the top probability sits above an even split, 0 to 1. */
+export function choiceConfidence(probabilities: readonly number[]): number {
+  const n = probabilities.length
+  if (n < 2) return 1
+  return Math.min(1, Math.max(0, (Math.max(...probabilities) - 1 / n) / (1 - 1 / n)))
+}
+
+/** Score confidence from its distribution over ordered levels: spread around the likeliest level against an even spread. */
+export function scoreConfidence(probabilities: readonly number[]): number {
+  const n = probabilities.length
+  if (n < 2) return 1
+  const top = probabilities.indexOf(Math.max(...probabilities))
+  const spread = probabilities.reduce((sum, p, i) => sum + p * Math.abs(i - top), 0)
+  const uniform = probabilities.reduce((sum, _p, i) => sum + Math.abs(i - (n - 1) / 2), 0) / n
+  return Math.min(1, Math.max(0, 1 - spread / uniform))
+}
 
 // The catalog shape `supportsDecision` reads; the default is the application's own.
 export type DecisionProviderCatalog = ReadonlyArray<{

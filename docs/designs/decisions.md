@@ -450,11 +450,11 @@ admission replay reuse a settled decision rather than creating another turn.
 Users configure organization-wide credentials under **Infra → Provider keys**.
 The shared configuration catalog includes **TypeSafe (Jev)**, **OpenAI**, **OpenRouter**,
 and **Cloudflare AI Gateway**, with one default connection per provider per organization.
-The Console offers TypeSafe (Jev) and OpenAI; OpenRouter and Cloudflare have no
-consumer yet, but the API still accepts them. This infrastructure resource can serve consumers beyond
+The Console offers TypeSafe (Jev), OpenAI and OpenRouter; Cloudflare has no
+consumer yet, but the API still accepts it. This infrastructure resource can serve consumers beyond
 Decisions. Owners can edit or remove connections; members can read non-secret
 metadata. Credentials are not per Decision or per daemon. A Decision keeps its
-logical `providerId` (`typesafe` or `openai`) and selected `model`; BYOK and AC credits
+logical `providerId` (`typesafe`, `openai` or `openrouter`) and selected `model`; BYOK and AC credits
 are resolved credential sources, not separate choices in the Decision editor.
 
 **Implemented configuration surface:**
@@ -1049,6 +1049,19 @@ input, or an invalid answer are not retried. Cancellation aborts the HTTP reques
 and releases its slot in `finally`. A revoked binding or shutdown is a cancellation,
 not a fail-open provider error. A bounded auth-failure backoff avoids one doomed
 network call per message; applying replacement credentials resets it immediately.
+
+**OpenRouter.** The `openrouter` provider sends the same System One body to
+`<endpoint>/decisions` (the provider key's default endpoint is
+`https://openrouter.ai/api/v1`) with the organization's OpenRouter key, BYOK only,
+and parses the same response. Its model ids are OpenRouter slugs such as
+`typesafe/jev-1.16` and `google/gemini-decision-2`. A Choice or Score answer without
+`probabilities` is `invalid_response`.
+
+**Confidence.** Providers define `confidence` differently (Gemini Decision reports the
+top probability), so both System One adapters compute it from the returned
+distribution with TypeSafe's published formulas: for a Choice with `n` options,
+`(p_max - 1/n) / (1 - 1/n)`; for a Score, one minus the probability-weighted
+distance from the likeliest level over that distance for an even spread, floored at 0.
 
 ### 7.4 Stage 2: shared-bot selection before target admission
 

@@ -64,7 +64,8 @@ describe('daemon Decision evaluator', () => {
             { id: 'jev-preview' }
           ]
         },
-        { id: 'openai', cloudAvailable: true, models: [{ id: 'gpt-6-luna' }] }
+        { id: 'openai', cloudAvailable: true, models: [{ id: 'gpt-6-luna' }] },
+        { id: 'openrouter', cloudAvailable: false }
       ]
     })
     expect(credentials).not.toHaveBeenCalled()
@@ -98,6 +99,56 @@ describe('daemon Decision evaluator', () => {
       'Bearer example-replacement'
     )
     expect(issuerFetch).not.toHaveBeenCalled()
+  })
+
+  it('evaluates OpenRouter Decisions with its own key, BYOK only, and computes Choice confidence itself', async () => {
+    const { evaluator, credentials, providerFetch, issuerFetch } = setup({ managed: true })
+    credentials.mockResolvedValueOnce({
+      credentials: { apiKey: 'example-openrouter', endpoint: 'https://openrouter.example.test/api/v1', headers: {} }
+    })
+    const choice: DecisionQuestion = {
+      type: 'choice',
+      instructions: 'Which team handles this?',
+      criteria: { billing: 'Payments', tech: 'Bugs', other: 'Anything else' }
+    }
+    const routed = {
+      ...input,
+      decision: { providerId: 'openrouter', model: 'google/gemini-decision-2', question: choice }
+    }
+    // Gemini reports the top probability as confidence; the Choice formula gives (0.94 - 1/3) / (2/3).
+    providerFetch.mockResolvedValueOnce(
+      Response.json({
+        model: 'google/gemini-decision-2-20261215',
+        answers: {
+          decision: {
+            type: 'choice',
+            choice: 'billing',
+            probabilities: { billing: 0.94, tech: 0.04, other: 0.02 },
+            confidence: 0.94
+          }
+        },
+        usage: { input_tokens: 87, output_tokens: 0, cost: 0.0000087 },
+        id: 'gen-example'
+      })
+    )
+    expect(await evaluator.evaluate(routed)).toMatchObject({
+      status: 'answered',
+      answer: { type: 'choice', value: 'billing', confidence: expect.closeTo(0.91, 10) },
+      model: 'google/gemini-decision-2-20261215'
+    })
+    expect(credentials).toHaveBeenCalledWith({ agentId, provider: 'openrouter' }, expect.anything())
+    expect(issuerFetch).not.toHaveBeenCalled()
+    const [url, request] = providerFetch.mock.calls[0]!
+    expect(String(url)).toBe('https://openrouter.example.test/api/v1/decisions')
+    expect(new Headers(request!.headers).get('authorization')).toBe('Bearer example-openrouter')
+    expect(JSON.parse(request!.body as string)).toEqual({
+      model: 'google/gemini-decision-2',
+      state: input.state,
+      questions: { decision: choice }
+    })
+    // OpenRouter may omit a Choice's probabilities, which leaves nothing to threshold.
+    providerFetch.mockResolvedValueOnce(answer({ type: 'choice', choice: 'billing', confidence: 0.94 }) as Response)
+    expect(await evaluator.evaluate(routed)).toEqual({ status: 'unavailable', reason: 'invalid_response' })
   })
 
   it('uses the managed gateway with an IssueKey/RevokeKey grant and never reads BYOK', async () => {
@@ -179,13 +230,19 @@ describe('daemon Decision evaluator', () => {
           type: 'choice',
           value: 'billing',
           probabilities: { billing: 0.6, technical: 0.4 },
-          confidence: 0.2
+          confidence: expect.closeTo(0.2, 10)
         }
       },
       {
         question: { type: 'score', instructions: 'Rate frustration', criteria: ['Calm', 'Upset', 'Angry'] },
+        // Confidence is recomputed from the distribution, whatever the provider sent: 1 - 0.25 / (2 / 3).
         raw: { type: 'score', score: 1.25, probabilities: { '0': 0, '1': 0.75, '2': 0.25 }, confidence: 0.5 },
-        normalized: { type: 'score', value: 1.25, probabilities: [0, 0.75, 0.25], confidence: 0.5 }
+        normalized: {
+          type: 'score',
+          value: 1.25,
+          probabilities: [0, 0.75, 0.25],
+          confidence: expect.closeTo(0.625, 10)
+        }
       }
     ]
     for (const example of cases) {
