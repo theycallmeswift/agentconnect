@@ -13,7 +13,7 @@ import {
 } from '@agentconnect.md/protocol'
 import { KeyServerError, type KeyGrant, type KeyServerClient } from '../key-server/client.js'
 import { evaluateOpenrouter, evaluateTypesafe } from './typesafe.js'
-import { DecisionProviderError } from './provider.js'
+import { DecisionProviderError, type DecisionProviderEvaluator } from './provider.js'
 import { evaluateOpenai, openaiQuestion } from './openai.js'
 import {
   decisionImageParts,
@@ -124,6 +124,17 @@ export class ChainRawBodies {
   }
 }
 
+const EVALUATORS = {
+  typesafe: evaluateTypesafe,
+  openai: evaluateOpenai,
+  openrouter: evaluateOpenrouter
+} satisfies Record<string, DecisionProviderEvaluator>
+type EvaluatorProvider = keyof typeof EVALUATORS
+
+// An unrecognized provider id falls back to TypeSafe, the original Decision provider.
+const evaluatorProvider = (providerId: string): EvaluatorProvider =>
+  Object.hasOwn(EVALUATORS, providerId) ? (providerId as EvaluatorProvider) : 'typesafe'
+
 /** The provider's serialized input cap (decisions.md §7.3). */
 export const DECISION_REQUEST_MAX_BYTES = 32 * 1024
 
@@ -192,8 +203,7 @@ export class DecisionEvaluator {
     const { agentId, evaluationId, decision } = input
     const orgId = this.deps.orgForAgent(agentId)
     if (!orgId) return unavailable('credentials')
-    const provider =
-      decision.providerId === 'openai' ? 'openai' : decision.providerId === 'openrouter' ? 'openrouter' : 'typesafe'
+    const provider = evaluatorProvider(decision.providerId)
     let body: string
     let question: DecisionQuestion
     try {
@@ -254,8 +264,7 @@ export class DecisionEvaluator {
       signal.throwIfAborted()
       if (this.deps.orgForAgent(agentId) !== orgId) return unavailable('credentials')
       input.onRawRequest?.(rawRequest)
-      const evaluate =
-        provider === 'openai' ? evaluateOpenai : provider === 'openrouter' ? evaluateOpenrouter : evaluateTypesafe
+      const evaluate = EVALUATORS[provider]
       // Image responses keep only the validated answer below; error bodies can echo image payloads.
       const result = await evaluate(
         question,

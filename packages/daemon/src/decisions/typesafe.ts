@@ -30,17 +30,12 @@ const ResponseBody = z.object({
   usage: z.object({ input_tokens: z.number().int().nonnegative(), output_tokens: z.number().int().nonnegative() })
 })
 
-// Providers define `confidence` differently, so Choice and Score confidence is computed here from the distribution.
-function systemOneEvaluator(path: string): DecisionProviderEvaluator {
-  return (question, body, credentials, signal, fetcher, onRawResponse) =>
-    evaluateSystemOne(path, question, body, credentials, signal, fetcher, onRawResponse)
-}
-
 /** TypeSafe's own System One API. */
-export const evaluateTypesafe = systemOneEvaluator('v1/systemone')
+export const evaluateTypesafe: DecisionProviderEvaluator = (...args) => evaluateSystemOne('v1/systemone', ...args)
 /** OpenRouter's Decisions API, which takes and returns the System One shape. */
-export const evaluateOpenrouter = systemOneEvaluator('decisions')
+export const evaluateOpenrouter: DecisionProviderEvaluator = (...args) => evaluateSystemOne('decisions', ...args)
 
+// Providers define `confidence` differently, so Choice and Score confidence is computed here from the distribution.
 async function evaluateSystemOne(
   path: string,
   question: DecisionQuestion,
