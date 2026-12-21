@@ -27941,7 +27941,9 @@ export class Daemon {
       workBoundary: new WorkBoundary(),
       chrome: {},
       reply: {
-        ...(callMeta?.coordinatorTaskInput || entry.meetingRound ? { taskResult: new FinalReplyCollector() } : {}),
+        ...(callMeta?.coordinatorTaskInput || entry.meetingRound || entry.msg.replyInAnchor
+          ? { taskResult: new FinalReplyCollector() }
+          : {}),
         text: '',
         attemptText: '',
         attemptAnswerUpdates: [],
@@ -29012,6 +29014,36 @@ export class Daemon {
     }
   }
 
+  /** A schedule or webhook set to show its reply in its anchor gets that post edited to the turn's final answer, which then leaves the thread. */
+  private async showReplyInAnchor(
+    entry: QueueEntry,
+    text: string,
+    suppressed: boolean,
+    threadCopy?: { ts: string; text: string }
+  ): Promise<void> {
+    const { msg } = entry
+    const body = text.trim()
+    // anchorTrigger keeps the flag only on a posted anchor; a folded-in message means the turn is no longer the fire's alone.
+    if (!msg.replyInAnchor || !msg.transcriptTs || entry.foldedMessages?.length) return
+    if (suppressed || !body || isNoResponseBody(body)) return
+    const integrationId = entry.integrationId ?? this.agents.get(entry.agentId)?.integrations[0]?.id
+    const conn = integrationId === undefined ? undefined : this.gatewayForIntegration(integrationId)
+    const gateway = conn as Partial<Pick<MessageGateway, 'editPost' | 'deletePost'>> | undefined
+    if (!gateway?.editPost) return
+    const edited = await gateway
+      .editPost(msg.channel, msg.transcriptTs, body, { agentAuthorId: entry.agentId })
+      .catch(() => false)
+    if (!edited) {
+      this.log.warn(`trigger anchor ${msg.channel}/${msg.transcriptTs}: could not show the reply in it`)
+      return
+    }
+    // Only a thread message that is the whole answer leaves; a split or different answer stays, so nothing is lost.
+    if (!threadCopy || threadCopy.ts === msg.transcriptTs || threadCopy.text.trim() !== body) return
+    const deleted = await gateway.deletePost?.(msg.channel, threadCopy.ts).catch(() => false)
+    if (deleted === false)
+      this.log.debug(`trigger anchor ${msg.channel}/${msg.transcriptTs}: its thread keeps the answer`)
+  }
+
   /** Enqueue the platform's final render actions. A continuation turn ALSO flushes them — its
    *  reply posts to the origin thread under the ordinary output rules (§5.2 dual sinks). */
   private async flushPlatformFinals(
@@ -29089,6 +29121,12 @@ export class Daemon {
     // through the core surface does not inherit its platform's closure, and a platform
     // that cannot amend a sent message simply registers none.
     await this.turnSurfaces.exact(p.plan.platform)?.closeResponse?.(p)
+    await this.showReplyInAnchor(
+      entry,
+      p.reply.taskResult?.answerAfterWork() ?? '',
+      p.outputSuppressed !== undefined,
+      p.reply.lastResponse
+    )
     // Continuation `done` fires only now, behind the platform apply/finalization
     // boundary, so both sinks settle as ONE ordered turn: the console cannot admit
     // a next turn (whose mirror posts immediately) ahead of this reply's flush.
@@ -37554,6 +37592,9 @@ export class Daemon {
     safetyReviewLane?: string,
     existingThread?: string
   ): Promise<AnchorTriggerResult> {
+    // Only a posted anchor can show the run's reply, so the flag is restored only once one is.
+    const { replyInAnchor, ...unanchored } = msg
+    msg = unanchored
     // An archived conversation has no session (wecom-conversation-archive.md §1), so a fire aimed at one starts none.
     const aimedAt = target?.channel ?? msg.channel
     if (this.archivedConversation(agentId, msg.platform, aimedAt)) {
@@ -37721,6 +37762,7 @@ export class Daemon {
               channel: target.channel,
               thread,
               transcriptTs: ts,
+              ...(replyInAnchor ? { replyInAnchor } : {}),
               ...(targetThreadUrl ? { threadUrl: targetThreadUrl } : {})
             }
           }
