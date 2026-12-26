@@ -1275,6 +1275,12 @@ import {
   isNoResponseBody,
   isNoResponsePrefix
 } from './session/no-response.js'
+import {
+  ANSWER_SUMMARY_SYSTEM_PROMPT,
+  ANSWER_SUMMARY_TIMEOUT_MS,
+  answerPost,
+  buildAnswerSummaryPrompt
+} from './session/answer-summary.js'
 import { promptSuggestionOf } from './session/prompt-suggestion.js'
 import { codeHostReplySnapshot, sessionReplyRoute, sessionWakeFields } from './session/reply-route.js'
 import { createWorkspaceReader, WorkspaceConflictError } from './cp/workspace-reader.js'
@@ -2184,9 +2190,9 @@ export class Daemon {
     for (const key of [...this.memoryExtractionTokens.keys()]) this.releaseMemoryExtractionToken(key)
   }
   private memoryExtractionDirs = new Map<string, string>()
-  /** Throwaway empty cwd per agent for the console's commit-message pass (never written to). */
+  /** Throwaway empty cwd per agent for its text passes (never written to). */
   private commitMessageDirs = new Map<string, string>()
-  /** The quarantine key of an agent's LAST commit-message pass, so presses don't accumulate one. */
+  /** The quarantine key of an agent's LAST text pass, so passes don't accumulate one. */
   private commitMessageTombstones = new Map<string, string>()
   /** Host instances that failed the trusted/read-only preflight; retry only after host replacement. */
   private memoryExtractionUnavailable = new WeakSet<AcpHost>()
@@ -17681,8 +17687,18 @@ export class Daemon {
     }
   }
 
-  // Run a silent, read-only commit-message pass in a fresh session; credential exposure follows memory-dreaming.md §8.
   private async runCommitMessagePass(
+    agentId: string,
+    systemPrompt: string,
+    prompt: string,
+    signal: AbortSignal
+  ): Promise<{ output: string; stopReason: string }> {
+    return await this.runTextPass('commit-message', agentId, systemPrompt, prompt, signal)
+  }
+
+  // Run a silent, read-only model call that answers with text, in a fresh session; credential exposure follows memory-dreaming.md §8.
+  private async runTextPass(
+    purpose: string,
     agentId: string,
     systemPrompt: string,
     prompt: string,
@@ -17690,7 +17706,7 @@ export class Daemon {
   ): Promise<{ output: string; stopReason: string }> {
     const agent = this.agents.get(agentId)
     if (!agent) throw new Error(`unknown agent ${agentId}`)
-    if (signal.aborted) throw new Error('commit-message pass canceled before dispatch')
+    if (signal.aborted) throw new Error(`${purpose} pass canceled before dispatch`)
     const modelSessionKey = this.modelSessions.enabled ? internalSessionKey.commit(agentId, randomUUID()) : undefined
     const selected = modelSessionKey ? await this.modelSessions.ensure(agent, modelSessionKey) : undefined
     const owner = selected?.hostKey ?? agentHostKey(agentId)
@@ -17716,7 +17732,7 @@ export class Daemon {
         if (!(await host.setSessionPermissionMode(sessionId, readOnlyMode))) {
           throw new Error('runtime rejected the read-only/plan mode')
         }
-        if (signal.aborted) throw new Error('commit-message pass canceled before dispatch')
+        if (signal.aborted) throw new Error(`${purpose} pass canceled before dispatch`)
         const onAbort = () => void host.cancel(sessionId).catch(() => {})
         if (signal.aborted) onAbort()
         else signal.addEventListener('abort', onAbort, { once: true })
@@ -17738,13 +17754,13 @@ export class Daemon {
               this.retainCommitMessageTombstone(agentId, key)
               void detached.catch(() => {})
             },
-            'commit-message pass',
+            `${purpose} pass`,
             HEADLESS_PASS_LIMIT_MS
           )
           // Token counts only, never content: this pass owns no session row to bill, so the operator's
-          // only view of what a wand press cost is this line.
+          // only view of what it cost is this line.
           this.log.debug(
-            `commit-message: agent "${agentId}" answered (${result.stopReason}, ${result.usage?.totalTokens ?? 0} tokens)`
+            `${purpose}: agent "${agentId}" answered (${result.stopReason}, ${result.usage?.totalTokens ?? 0} tokens)`
           )
           return { output: chunks.join(''), stopReason: String(result.stopReason) }
         } finally {
@@ -29044,7 +29060,30 @@ export class Daemon {
   private async openThreadWith(p: Pending, answer?: string): Promise<void> {
     if (!p.entry.msg.deferredAnchor || p.outputSuppressed) return
 
-    await openSlackThread(this.slackTurnHost(), p, turnState<SlackTurnState>(p), answer)
+    const summarize = async (text: string) => await this.summarizeAnswer(p.plan.agentId, text)
+    await openSlackThread(this.slackTurnHost(), p, turnState<SlackTurnState>(p), summarize, answer)
+  }
+
+  /** The post for an answer too long to read in a channel, from a model call of its own; a failed call costs only the summary. */
+  private async summarizeAnswer(agentId: string, answer: string): Promise<string> {
+    try {
+      const { output, stopReason } = await this.onAgentHost(agentId, () =>
+        this.runTextPass(
+          'answer-summary',
+          agentId,
+          ANSWER_SUMMARY_SYSTEM_PROMPT,
+          buildAnswerSummaryPrompt(answer),
+          AbortSignal.timeout(ANSWER_SUMMARY_TIMEOUT_MS)
+        )
+      )
+
+      // A call cut short leaves half a summary.
+      return answerPost(answer, stopReason === 'end_turn' ? output : undefined)
+    } catch (err) {
+      this.log.warn(`answer-summary: agent "${agentId}" gave none (${formatErr(err)}) — posting its opening paragraph`)
+
+      return answerPost(answer)
+    }
   }
 
   /** A schedule or webhook set to show its reply in its anchor gets that post edited to the turn's final answer, which then leaves the thread. */

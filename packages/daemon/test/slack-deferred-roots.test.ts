@@ -51,7 +51,7 @@ function startRun() {
     posts,
     setStatus,
     apply: (action: Parameters<typeof applySlackAction>[3]) => applySlackAction(host, turn, state, action),
-    finish: (answer?: string) => openSlackThread(host, turn, state, answer),
+    finish: (answer?: string, summarize = async () => '') => openSlackThread(host, turn, state, summarize, answer),
     settle: (rawText: string, stopReason = 'end_turn') => {
       const daemon: any = new Daemon({ sandboxMechanism: null })
       const entry = { msg: { deferredAnchor: { quietText: QUIET_TEXT } } }
@@ -76,15 +76,16 @@ describe('a run whose reply opens its thread', () => {
     expect(run.posts).toEqual([{ text: 'All clear.', thread: undefined }])
   })
 
-  it('opens a long answer in the channel and continues it in the thread', async () => {
+  it('opens with a summary of a long answer and puts the whole answer in the thread', async () => {
     const run = startRun()
-    const paragraph = `${'word '.repeat(500).trim()}\n\n`
+    const answer = `Digest\n\n${'word '.repeat(400).trim()}`
 
-    await run.finish(paragraph.repeat(12))
+    await run.finish(answer, async () => '40 items, none urgent.')
 
-    const [root, ...replies] = run.posts.map((post) => post.thread)
-    expect(root).toBeUndefined()
-    expect(new Set(replies)).toEqual(new Set([ROOT]))
+    expect(run.posts).toEqual([
+      { text: '40 items, none urgent.', thread: undefined },
+      { text: answer, thread: ROOT }
+    ])
   })
 
   it('opens with a card that needs a person and puts the answer under it', async () => {
