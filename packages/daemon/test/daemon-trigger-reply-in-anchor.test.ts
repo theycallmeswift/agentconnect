@@ -93,10 +93,10 @@ describe('a trigger whose reply shows in its anchor', () => {
     expect(w.conn.deletePost).not.toHaveBeenCalled()
   })
 
-  it('keeps a thread message that is not the whole answer, such as the tail of a split one', async () => {
+  it('leaves an answer the thread split over several messages in the thread, and the anchor as it was', async () => {
     const w = world()
     await w.daemon.showReplyInAnchor(entry(), 'part one part two', false, { ts: '1700000000.000200', text: 'part two' })
-    expect(w.conn.editPost).toHaveBeenCalled()
+    expect(w.conn.editPost).not.toHaveBeenCalled()
     expect(w.conn.deletePost).not.toHaveBeenCalled()
   })
 

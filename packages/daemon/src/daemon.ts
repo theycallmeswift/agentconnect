@@ -29053,6 +29053,12 @@ export class Daemon {
     const conn = integrationId === undefined ? undefined : this.gatewayForIntegration(integrationId)
     const gateway = conn as Partial<Pick<MessageGateway, 'editPost' | 'deletePost'>> | undefined
     if (!gateway?.editPost) return
+    // An answer the thread had to split over several messages is too long for one post, so it stays in the thread.
+    const whole = threadCopy !== undefined && threadCopy.ts !== msg.transcriptTs && threadCopy.text.trim() === body
+    if (threadCopy && !whole) {
+      this.log.info(`trigger anchor ${msg.channel}/${msg.transcriptTs}: the answer spans the thread, so it stays there`)
+      return
+    }
     const edited = await gateway
       .editPost(msg.channel, msg.transcriptTs, body, { agentAuthorId: entry.agentId })
       .catch(() => false)
@@ -29060,8 +29066,7 @@ export class Daemon {
       this.log.warn(`trigger anchor ${msg.channel}/${msg.transcriptTs}: could not show the reply in it`)
       return
     }
-    // Only a thread message that is the whole answer leaves; a split or different answer stays, so nothing is lost.
-    if (!threadCopy || threadCopy.ts === msg.transcriptTs || threadCopy.text.trim() !== body) return
+    if (!threadCopy) return
     const deleted = await gateway.deletePost?.(msg.channel, threadCopy.ts).catch(() => false)
     if (deleted === false)
       this.log.debug(`trigger anchor ${msg.channel}/${msg.transcriptTs}: its thread keeps the answer`)

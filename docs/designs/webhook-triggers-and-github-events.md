@@ -204,7 +204,7 @@ daemon edits that anchor to the turn's final answer, where the connection offers
 `editPost` (Slack), so the conversation shows the reply as one top-level post
 while the thread keeps the work. The thread message that repeats the whole answer
 is then deleted where the connection offers `deletePost`; an answer split over
-several messages stays. The console offers the setting only where the
+several messages stays there and the anchor is not edited. The console offers the setting only where the
 web platform module declares `replacesTriggerPost`. It leaves the anchor as it was for an empty or
 silent answer, an interrupted turn, a turn a person's message joined, and a
 delivery that named a thread with `X-AC-Thread`, which posts no anchor. An older
