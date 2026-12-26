@@ -2061,6 +2061,9 @@ const replyOpensThread = (senderId: string): boolean => {
   return setting === '1' || setting.split(',').includes(senderId)
 }
 
+/** What a run with nothing to say posts: the trigger's own first line, marked as quiet. */
+const nothingToReport = (anchorText: string): string => `${anchorText.trim().split('\n', 1)[0]}: nothing to report`
+
 // A dispatch gate dropped the fire before its prompt was sent; the anchor gate names its own reason.
 const GATE_DROPPED: TriggerNotStarted = { status: 'skipped', reason: 'dropped before its turn started' }
 const THREAD_NOT_CREATED = 'the thread for this run could not be created'
@@ -27958,7 +27961,7 @@ export class Daemon {
         ...(callMeta?.coordinatorTaskInput ||
         entry.meetingRound ||
         entry.msg.replyInAnchor ||
-        entry.msg.replyOpensThread
+        entry.msg.replyOpensThread !== undefined
           ? { taskResult: new FinalReplyCollector() }
           : {}),
         text: '',
@@ -29033,7 +29036,7 @@ export class Daemon {
 
   /** A fire that posted no anchor opens its thread with the answer, or without one with the last thing the run said. */
   private async openThreadWithReply(p: Pending, answer = ''): Promise<void> {
-    if (!p.entry.msg.replyOpensThread || p.outputSuppressed) return
+    if (p.entry.msg.replyOpensThread === undefined || p.outputSuppressed) return
     await postHeldSlackAnswer(this.slackTurnHost(), p, turnState<SlackTurnState>(p), answer)
   }
 
@@ -29149,8 +29152,9 @@ export class Daemon {
     // through the core surface does not inherit its platform's closure, and a platform
     // that cannot amend a sent message simply registers none.
     // The raw text ends in the marker when the run chose silence, even after it narrated its work.
-    if (!p.reply.text.trimEnd().endsWith(NO_RESPONSE_SENTINEL))
-      await this.openThreadWithReply(p, p.reply.taskResult?.answerAfterWork()?.trim())
+    const silent = p.reply.text.trim() === '' || p.reply.text.trimEnd().endsWith(NO_RESPONSE_SENTINEL)
+    if (!silent) await this.openThreadWithReply(p, p.reply.taskResult?.answerAfterWork()?.trim())
+    else if (stopReason !== 'cancelled') await this.openThreadWithReply(p, msg.replyOpensThread)
     await this.turnSurfaces.exact(p.plan.platform)?.closeResponse?.(p)
     await this.showReplyInAnchor(
       entry,
@@ -37747,7 +37751,7 @@ export class Daemon {
             const { threadUrl: _none, ...rest } = msg
             const thread = reserveThread(target.channel)
             return {
-              message: { ...rest, channel: target.channel, thread, replyOpensThread: true },
+              message: { ...rest, channel: target.channel, thread, replyOpensThread: nothingToReport(anchorText) },
               postAttempted
             }
           }
