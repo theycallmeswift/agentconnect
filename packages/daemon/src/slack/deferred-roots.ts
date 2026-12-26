@@ -1,36 +1,40 @@
-// Proof of concept: a run's Slack thread whose root post does not exist until the run has something to show.
+// A run's Slack thread whose root post does not exist until the run has something to show.
 import { randomInt } from 'node:crypto'
 
-type Call = (...args: unknown[]) => unknown
+type ApiPayload = Record<string, unknown>
+type ApiMethod = (...args: unknown[]) => unknown
 
-/** The argument names Slack's Web API uses for a conversation and for a message or thread in it. */
+/** The argument names Slack's Web API uses for a conversation. */
 const CHANNEL_KEYS = ['channel', 'channel_id'] as const
+/** The argument names Slack's Web API uses for a message or thread. */
 const THREAD_KEYS = ['thread_ts', 'ts', 'message_ts', 'timestamp'] as const
 
-/** Maps each stand-in thread id a session is keyed on to the post that became its root, in memory only. */
+/** Maps the stand-in thread id a session is keyed on to the post that became its root, in memory only. */
 export class DeferredRoots {
-  /** `channel:stand-in` to the real root, or undefined while nothing is posted. */
+  /** `channel:stand-in` to the root post, or to undefined while nothing is posted. */
   private readonly roots = new Map<string, string | undefined>()
-  /** `channel:real root` to the stand-in. */
+  /** `channel:root post` to the stand-in. */
   private readonly standIns = new Map<string, string>()
 
-  /** Reserve a thread in `channel`; the id is shaped like a Slack ts because transcripts order by it. */
+  /** Reserve a thread in `channel`; its stand-in is shaped like a Slack ts because transcripts order by it. */
   reserve(channel: string, nowMs: number): string {
-    const id = `${Math.floor(nowMs / 1000)}.${String(randomInt(1_000_000)).padStart(6, '0')}`
-    if (this.roots.has(`${channel}:${id}`)) return this.reserve(channel, nowMs)
-    this.roots.set(`${channel}:${id}`, undefined)
-    return id
+    const standIn = `${Math.floor(nowMs / 1000)}.${String(randomInt(1_000_000)).padStart(6, '0')}`
+    if (this.roots.has(`${channel}:${standIn}`)) return this.reserve(channel, nowMs)
+
+    this.roots.set(`${channel}:${standIn}`, undefined)
+
+    return standIn
   }
 
   /** Whether `thread` is reserved and still has no root post. */
   isWaiting(channel: string, thread: string | undefined): boolean {
-    const key = `${channel}:${thread}`
-    return this.roots.has(key) && this.roots.get(key) === undefined
+    return thread !== undefined && this.slackThread(channel, thread) === undefined
   }
 
   /** The thread Slack knows; undefined while the root is not posted. */
   slackThread(channel: string, thread: string): string | undefined {
     const key = `${channel}:${thread}`
+
     return this.roots.has(key) ? this.roots.get(key) : thread
   }
 
@@ -39,44 +43,54 @@ export class DeferredRoots {
     return this.standIns.get(`${channel}:${thread}`) ?? thread
   }
 
-  private bind(channel: string, standIn: string, root: string): void {
-    this.roots.set(`${channel}:${standIn}`, root)
-    this.standIns.set(`${channel}:${root}`, standIn)
-  }
-
-  /** A Web API client that sends stand-ins as their real thread and turns the first post into the root. */
-  wrap<T extends object>(client: T, path = ''): T {
+  /** A Web API client that sends each stand-in as its root post and turns the first message to it into that post. */
+  wrap<T extends object>(client: T, parentPath = ''): T {
     return new Proxy(client, {
-      get: (target, prop) => {
-        const value: unknown = Reflect.get(target, prop, target)
-        if (typeof prop !== 'string') return value
-        const at = path ? `${path}.${prop}` : prop
-        if (typeof value === 'function')
-          return (...args: unknown[]) => this.call(at, (...sent) => (value as Call).apply(target, sent), args)
-        return value !== null && typeof value === 'object' ? this.wrap(value, at) : value
+      get: (target, property) => {
+        const value: unknown = Reflect.get(target, property, target)
+        if (typeof property !== 'string') return value
+
+        const path = `${parentPath}${property}`
+        if (typeof value === 'function') {
+          const send: ApiMethod = (...args) => Reflect.apply(value, target, args)
+          return (...args: unknown[]) => this.call(path, send, args)
+        }
+
+        return value !== null && typeof value === 'object' ? this.wrap(value, `${path}.`) : value
       }
     })
   }
 
-  private call(path: string, send: Call, args: unknown[]): unknown {
-    const method = path === 'apiCall' ? String(args[0]) : path
-    const index = path === 'apiCall' ? 1 : 0
-    const payload = args[index] as Record<string, unknown> | undefined
+  /** Send one Web API call, with any stand-in in its payload resolved. */
+  private call(path: string, send: ApiMethod, args: unknown[]): unknown {
+    // `apiCall` takes the method's name before the payload.
+    const [method, payloadIndex] = path === 'apiCall' ? [String(args[0]), 1] : [path, 0]
+    const payload = args[payloadIndex] as ApiPayload | undefined
     const channel = CHANNEL_KEYS.map((key) => payload?.[key]).find((value) => typeof value === 'string')
-    if (!payload || typeof channel !== 'string') return send(...args)
-    const threadKey = THREAD_KEYS.find((key) => this.roots.has(`${channel}:${String(payload[key])}`))
-    if (!threadKey) return send(...args)
-    const standIn = String(payload[threadKey])
-    const { [threadKey]: _standIn, ...rest } = payload
-    const sendWith = (next: Record<string, unknown>) =>
-      send(...args.slice(0, index), next, ...args.slice(index + 1)) as Promise<{ ts?: string }>
+    const threadKey = THREAD_KEYS.find((key) => this.roots.has(`${channel}:${payload?.[key]}`))
+    if (!payload || !channel || !threadKey) return send(...args)
+
+    const { [threadKey]: thread, ...unthreaded } = payload
+    const standIn = String(thread)
+    const sendPayload = (resolved: ApiPayload) =>
+      send(...args.slice(0, payloadIndex), resolved, ...args.slice(payloadIndex + 1))
     const root = this.slackThread(channel, standIn)
-    if (root !== undefined) return sendWith({ ...rest, [threadKey]: root })
-    // Nothing is posted yet: a post becomes the root, and status, title and thread reads have nothing to act on.
+    if (root !== undefined) return sendPayload({ ...unthreaded, [threadKey]: root })
+
+    // Status, title and thread reads have nothing to act on yet.
     if (method !== 'chat.postMessage') return Promise.resolve({ ok: true, messages: [] })
-    return sendWith(rest).then((result) => {
-      if (result?.ts) this.bind(channel, standIn, result.ts)
-      return result
-    })
+
+    return this.postRoot(channel, standIn, sendPayload(unthreaded) as Promise<{ ts?: string }>)
+  }
+
+  /** Bind the stand-in to the post in flight once Slack answers with its ts. */
+  private async postRoot<T extends { ts?: string }>(channel: string, standIn: string, post: Promise<T>): Promise<T> {
+    const result = await post
+    if (result?.ts) {
+      this.roots.set(`${channel}:${standIn}`, result.ts)
+      this.standIns.set(`${channel}:${result.ts}`, standIn)
+    }
+
+    return result
   }
 }

@@ -1232,6 +1232,8 @@ export class SlackConnection implements PlatformConnection {
   /** Last title written per `channel:thread` — every turn re-pushes the stored title, so
    *  unchanged repeats must not spend an API call. Grows like sessionLifecycle: unevicted. */
   private lastTitles = new Map<string, string>()
+  /** Set by the first reserved thread, so a connection that reserves none keeps its plain client. */
+  private deferredRoots?: DeferredRoots
   /** One conversations.info answer per channel for a minute, shared by every reader of it (slack/channel-info-cache.ts). */
   private readonly channelInfos = new ChannelInfoCache<SlackConversationInfo>(
     CHANNEL_INFO_TTL_MS,
@@ -1358,14 +1360,13 @@ export class SlackConnection implements PlatformConnection {
     return (await this.codeChannel(channel).catch(() => undefined))?.code ? channel : undefined
   }
 
-  private deferredRoots?: DeferredRoots
-
   /** Reserve a thread whose root is the first message posted to it; nothing reaches Slack until then. */
   reserveThread(channel: string): string {
     if (!this.deferredRoots) {
       this.deferredRoots = new DeferredRoots()
       this.app.client = this.deferredRoots.wrap(this.app.client)
     }
+
     return this.deferredRoots.reserve(channel, this.deps.now?.() ?? Date.now())
   }
 
@@ -1374,9 +1375,11 @@ export class SlackConnection implements PlatformConnection {
     return this.deferredRoots?.isWaiting(channel, thread) ?? false
   }
 
-  /** The thread Slack knows for a session's thread; undefined while its root is not posted. */
-  slackThread(channel: string, thread: string): string | undefined {
-    return this.deferredRoots ? this.deferredRoots.slackThread(channel, thread) : thread
+  /** The permalink of a session's thread; undefined while its root is not posted. */
+  threadUrl(channel: string, thread: string): string | undefined {
+    const slackThread = this.deferredRoots ? this.deferredRoots.slackThread(channel, thread) : thread
+
+    return slackThread ? slackThreadUrl(this.workspaceUrl, channel, slackThread) : undefined
   }
 
   async prepareInboundMessage(msg: NormalizedMessage): Promise<void> {
@@ -3884,7 +3887,7 @@ export class SlackConnection implements PlatformConnection {
   async putWorkPage(channel: string, page: WorkPage, stored?: WorkPageRef): Promise<WorkPageResult> {
     const links = new Map<string, string>()
     for (const thread of workPageThreads(page)) {
-      const url = slackThreadUrl(this.workspaceUrl, channel, thread)
+      const url = this.threadUrl(channel, thread)
       if (url) links.set(thread, url)
     }
     const document_content = { type: 'markdown' as const, markdown: renderWorkPage(page, links) }

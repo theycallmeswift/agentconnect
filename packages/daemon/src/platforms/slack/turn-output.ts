@@ -22,7 +22,7 @@ export interface SlackTurnState {
   streamDead?: boolean
   // Cards name this human recipient, or the bot itself when no person started the turn.
   recipient?: string
-  // The last text written while the turn's thread has no root post yet.
+  // The last text the turn wrote while its thread had no root post.
   heldPost?: string
 }
 
@@ -467,18 +467,20 @@ async function postSlackReply<TTurn extends SlackTurn>(
   return ts
 }
 
-/** Open a waiting thread with the turn's answer: its first section is the root post and the rest reply under it. */
-export async function postHeldSlackAnswer<TTurn extends SlackTurn>(
+/** Open a thread that still has no root with the turn's answer: its first section is the root and the rest reply under it. */
+export async function openSlackThread<TTurn extends SlackTurn>(
   host: SlackTurnHost<TTurn>,
   p: TTurn & { resolveFileLink?: WorkspaceFileLinkResolver },
   state: SlackTurnState,
-  answer: string
+  answer?: string
 ): Promise<void> {
   const conn = p.conn as SlackConnection | undefined
   if (!conn?.awaitsRoot?.(p.plan.channel, p.plan.thread)) return
-  // A turn that ends on a tool call has no answer after it, so the last thing it said stands in rather than being lost.
+
+  // A turn that ends on a tool call has no answer after it, so the last text it wrote stands in.
   const text = answer ? flattenUnsafeLinks(answer, { resolveFileLink: p.resolveFileLink }) : (state.heldPost ?? '')
   const sections = splitIntoSections(text, undefined, p.plan.protectedAddresses).filter((section) => section.trim())
+
   for (const [index, section] of sections.entries())
     await postSlackReply(host, conn, p, state, section, true, index === sections.length - 1)
 }
@@ -526,10 +528,15 @@ export async function applySlackAction<TTurn extends SlackTurn>(
   // connection (or a test fake with the same shape) — cast rather than instanceof so
   // duck-typed fakes work. Headless (no conn) no-ops.
   const conn = p.conn as SlackConnection | undefined
-  if (!conn) {
+  // Only a notice or a card may open a thread with no root: other text is held for the turn's end, and chrome is dropped.
+  const holding = action.kind !== 'notice' && conn?.awaitsRoot?.(p.plan.channel, p.plan.thread)
+  if (!conn || holding) {
+    if (holding && action.kind === 'attribution')
+      p.attribution = { blocks: action.blocks, key: JSON.stringify(action.blocks) }
     // Headless fires have no platform-send boundary, but their agent reply should
     // still be readable in the session transcript.
     if (action.kind === 'post') {
+      if (holding) state.heldPost = action.text
       await host.appendTranscript({
         channel: p.plan.transcriptChannel,
         thread: p.plan.statusThread,
@@ -540,22 +547,6 @@ export async function applySlackAction<TTurn extends SlackTurn>(
         text: action.text
       })
     }
-    return
-  }
-  // Until the thread has a root, only a notice or a card may open it: text is held for the turn's end and chrome is dropped.
-  if (conn.awaitsRoot?.(p.plan.channel, p.plan.thread) && action.kind !== 'notice') {
-    if (action.kind === 'attribution') p.attribution = { blocks: action.blocks, key: JSON.stringify(action.blocks) }
-    if (action.kind !== 'post') return
-    state.heldPost = action.text
-    await host.appendTranscript({
-      channel: p.plan.transcriptChannel,
-      thread: p.plan.statusThread,
-      admission: { agentId: p.plan.agentId, sessionKey: p.plan.sessionKey },
-      ts: host.monotonicTs(),
-      sender: p.plan.agentId,
-      kind: 'text',
-      text: action.text
-    })
     return
   }
   const identity = slackAgentIdentityOptions(p.plan)

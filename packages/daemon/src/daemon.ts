@@ -917,8 +917,8 @@ import {
   applySlackAction as applySlackActionExternal,
   clearStaleSlackReplyFooters as clearStaleSlackReplyFootersExternal,
   finalizeSlackResponse,
-  postHeldSlackAnswer,
   isSlackStatusBarText,
+  openSlackThread,
   slackAgentIdentityOptions,
   slackAgentPostOptions,
   slackStreamRecipient,
@@ -2055,13 +2055,11 @@ const TASK_HOLD_CLEAR_MS = 2_000
 const COORDINATOR_THREAD_READ_MS = 5_000
 /** How long a meeting's session waits to be told how the call stands (google-meeting-service.md §8.5). */
 const MEETING_STATE_WAIT_MS = 2_000
-/** Proof-of-concept switch: `1` for every fire, or the comma-separated sender ids (`cron:<id>`) it applies to. */
-const replyOpensThread = (senderId: string): boolean => {
-  const setting = process.env.AGENTCONNECT_REPLY_OPENS_THREAD ?? ''
-  return setting === '1' || setting.split(',').includes(senderId)
-}
 
-/** What a run with nothing to say posts: the trigger's own first line, marked as quiet. */
+/** Whether a schedule or webhook that shows its reply in its anchor waits for that reply instead of posting an anchor. */
+const deferAnchors = (): boolean => process.env.AGENTCONNECT_REPLY_OPENS_THREAD === '1'
+
+/** What a run with nothing to say posts: the first line of the anchor it replaces, marked as quiet. */
 const nothingToReport = (anchorText: string): string => `${anchorText.trim().split('\n', 1)[0]}: nothing to report`
 
 // A dispatch gate dropped the fire before its prompt was sent; the anchor gate names its own reason.
@@ -27958,10 +27956,7 @@ export class Daemon {
       workBoundary: new WorkBoundary(),
       chrome: {},
       reply: {
-        ...(callMeta?.coordinatorTaskInput ||
-        entry.meetingRound ||
-        entry.msg.replyInAnchor ||
-        entry.msg.replyOpensThread !== undefined
+        ...(callMeta?.coordinatorTaskInput || entry.meetingRound || entry.msg.replyInAnchor || entry.msg.deferredAnchor
           ? { taskResult: new FinalReplyCollector() }
           : {}),
         text: '',
@@ -29034,10 +29029,22 @@ export class Daemon {
     }
   }
 
-  /** A fire that posted no anchor opens its thread with the answer, or without one with the last thing the run said. */
-  private async openThreadWithReply(p: Pending, answer = ''): Promise<void> {
-    if (p.entry.msg.replyOpensThread === undefined || p.outputSuppressed) return
-    await postHeldSlackAnswer(this.slackTurnHost(), p, turnState<SlackTurnState>(p), answer)
+  /** Open the thread of a finished run that posted no anchor, with its answer or the line that says it has none. */
+  private async openThreadWithOutcome(p: Pending, stopReason: AnsweredTurn['stopReason']): Promise<void> {
+    // The raw text ends in the marker when the run chose silence, even after it narrated its work.
+    const rawText = p.reply.text.trim()
+    const quiet = !rawText || rawText.endsWith(NO_RESPONSE_SENTINEL)
+    if (quiet && stopReason === 'cancelled') return
+
+    const answer = quiet ? p.entry.msg.deferredAnchor?.quietText : p.reply.taskResult?.answerAfterWork()?.trim()
+    await this.openThreadWith(p, answer)
+  }
+
+  /** Open the thread of a run that posted no anchor with `answer`, or without one with the last text the run wrote. */
+  private async openThreadWith(p: Pending, answer?: string): Promise<void> {
+    if (!p.entry.msg.deferredAnchor || p.outputSuppressed) return
+
+    await openSlackThread(this.slackTurnHost(), p, turnState<SlackTurnState>(p), answer)
   }
 
   /** A schedule or webhook set to show its reply in its anchor gets that post edited to the turn's final answer, which then leaves the thread. */
@@ -29144,6 +29151,7 @@ export class Daemon {
     // state of every streamed tool call durable now rather than on the buffer's own timer.
     await this.store.flushToolCallWrites()
     await p.signals.applyChain
+    await this.openThreadWithOutcome(p, stopReason)
     // Every section has now been delivered, so the complete logical response exists and
     // exactly one of its messages can be marked final (§5.5). Must run AFTER applyChain:
     // before it, the message being closed might not be the last one posted.
@@ -29151,10 +29159,6 @@ export class Daemon {
     // §7.3 `closeResponse`: exact lookup, so a webchat / hook / dream turn rendering
     // through the core surface does not inherit its platform's closure, and a platform
     // that cannot amend a sent message simply registers none.
-    // The raw text ends in the marker when the run chose silence, even after it narrated its work.
-    const silent = p.reply.text.trim() === '' || p.reply.text.trimEnd().endsWith(NO_RESPONSE_SENTINEL)
-    if (!silent) await this.openThreadWithReply(p, p.reply.taskResult?.answerAfterWork()?.trim())
-    else if (stopReason !== 'cancelled') await this.openThreadWithReply(p, msg.replyOpensThread)
     await this.turnSurfaces.exact(p.plan.platform)?.closeResponse?.(p)
     await this.showReplyInAnchor(
       entry,
@@ -29351,8 +29355,8 @@ export class Daemon {
       this.clearTurnActivity(run) // clear "is thinking…"
       try {
         await p.signals.applyChain
-        // The failure notice was held like any other text, and it is what this run has to show.
-        await this.openThreadWithReply(p)
+        // The failure notice is the last text the run wrote.
+        await this.openThreadWith(p)
       } finally {
         // Continuation closes the browser stream only after the platform failure
         // actions drain (or terminally fail) — never before, so the sinks stay ordered.
@@ -30466,6 +30470,7 @@ export class Daemon {
     await applySlackActionExternal(this.slackTurnHost(), p, turnState<SlackTurnState>(p), action)
   }
 
+  /** The core capabilities Slack's turn output needs. */
   private slackTurnHost(): SlackTurnHost<SlackTurn> {
     return {
       recordReplySegment: (turn, text) => this.recordReplySegment(turn as Pending, text),
@@ -37746,15 +37751,19 @@ export class Daemon {
                 ...(agent.iconUrl ? { iconUrl: agent.iconUrl } : {})
               })
             : undefined
-          const reserveThread = (conn as Partial<SlackConnection>).reserveThread?.bind(conn)
-          if (replyInAnchor && reserveThread && replyOpensThread(msg.sender.id)) {
-            const { threadUrl: _none, ...rest } = msg
-            const thread = reserveThread(target.channel)
+          const reservedThread =
+            replyInAnchor && deferAnchors()
+              ? (conn as Partial<SlackConnection>).reserveThread?.(target.channel)
+              : undefined
+          if (reservedThread) {
+            const { threadUrl: _threadUrl, ...unlinked } = msg
+            const deferredAnchor = { quietText: nothingToReport(anchorText) }
             return {
-              message: { ...rest, channel: target.channel, thread, replyOpensThread: nothingToReport(anchorText) },
+              message: { ...unlinked, channel: target.channel, thread: reservedThread, deferredAnchor },
               postAttempted
             }
           }
+
           postAttempted = true
           const ts = await this.postIntoConfiguredTarget(conn, target.channel, label, () =>
             options
