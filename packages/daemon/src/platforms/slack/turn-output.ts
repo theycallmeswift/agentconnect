@@ -1,6 +1,9 @@
 // Slack owns native task views, chrome and reply rendering; core callers retain their platform guards.
 import type { SlackConnection, SlackPostOptions, SlackStatusOptions, SlackTurnStream } from '../../slack/connection.js'
 import type { SlackAction } from '../../slack/render.js'
+import { splitIntoSections } from '../../slack/formatter.js'
+import { flattenUnsafeLinks } from '../../messages/agent-links.js'
+import type { WorkspaceFileLinkResolver } from '../../messages/workspace-file-links.js'
 import { startCodeDiff, type CodeDiffHost, type CodeDiffOutput } from './code-diff.js'
 import { TaskDiffUnavailable, type TaskDiff } from '../../workspace/task-diff.js'
 
@@ -19,6 +22,8 @@ export interface SlackTurnState {
   streamDead?: boolean
   // Cards name this human recipient, or the bot itself when no person started the turn.
   recipient?: string
+  // The last text written while the turn's thread has no root post yet.
+  heldPost?: string
 }
 
 export async function startSlackCodeDiff(
@@ -462,6 +467,22 @@ async function postSlackReply<TTurn extends SlackTurn>(
   return ts
 }
 
+/** Open a waiting thread with the turn's answer: its first section is the root post and the rest reply under it. */
+export async function postHeldSlackAnswer<TTurn extends SlackTurn>(
+  host: SlackTurnHost<TTurn>,
+  p: TTurn & { resolveFileLink?: WorkspaceFileLinkResolver },
+  state: SlackTurnState,
+  answer: string
+): Promise<void> {
+  const conn = p.conn as SlackConnection | undefined
+  if (!conn?.awaitsRoot?.(p.plan.channel, p.plan.thread)) return
+  // A turn that ends on a tool call has no answer after it, so the last thing it said stands in rather than being lost.
+  const text = answer ? flattenUnsafeLinks(answer, { resolveFileLink: p.resolveFileLink }) : (state.heldPost ?? '')
+  const sections = splitIntoSections(text, undefined, p.plan.protectedAddresses).filter((section) => section.trim())
+  for (const [index, section] of sections.entries())
+    await postSlackReply(host, conn, p, state, section, true, index === sections.length - 1)
+}
+
 /** Push the stored session title once the status or stream write that just landed registered the thread (an earlier rename is refused). */
 async function flushSessionTitle(conn: SlackConnection, p: SlackTurn): Promise<void> {
   const title = p.chrome.sessionTitleToPush
@@ -519,6 +540,22 @@ export async function applySlackAction<TTurn extends SlackTurn>(
         text: action.text
       })
     }
+    return
+  }
+  // Until the thread has a root, only a notice or a card may open it: text is held for the turn's end and chrome is dropped.
+  if (conn.awaitsRoot?.(p.plan.channel, p.plan.thread) && action.kind !== 'notice') {
+    if (action.kind === 'attribution') p.attribution = { blocks: action.blocks, key: JSON.stringify(action.blocks) }
+    if (action.kind !== 'post') return
+    state.heldPost = action.text
+    await host.appendTranscript({
+      channel: p.plan.transcriptChannel,
+      thread: p.plan.statusThread,
+      admission: { agentId: p.plan.agentId, sessionKey: p.plan.sessionKey },
+      ts: host.monotonicTs(),
+      sender: p.plan.agentId,
+      kind: 'text',
+      text: action.text
+    })
     return
   }
   const identity = slackAgentIdentityOptions(p.plan)

@@ -4,6 +4,7 @@ import { isSubsessionCoordinate } from '../session/subsession-coordinate.js'
 import type { SessionRecord } from '../store/local-store.js'
 import { mattermostThreadUrl } from './mattermost/module.js'
 import { slackThreadUrl } from './slack/permalink.js'
+import type { SlackConnection } from '../slack/connection.js'
 import type { PlatformConnection } from './contract.js'
 
 type SessionLinkConnection = object | Pick<PlatformConnection, 'workspaceUrl'>
@@ -25,12 +26,11 @@ type SessionLinkStrategy = (connection: SessionLinkConnection | undefined, sessi
 const STRATEGIES = new Map<string, SessionLinkStrategy>([
   [
     'slack',
-    (connection, session) =>
-      slackThreadUrl(
-        (connection as { workspaceUrl?: string } | undefined)?.workspaceUrl,
-        session.channel,
-        session.thread
-      )
+    (connection, session) => {
+      const conn = connection as Partial<Pick<SlackConnection, 'workspaceUrl' | 'slackThread'>> | undefined
+      const thread = conn?.slackThread ? conn.slackThread(session.channel, session.thread) : session.thread
+      return thread === undefined ? undefined : slackThreadUrl(conn?.workspaceUrl, session.channel, thread)
+    }
   ],
   [
     'mattermost',

@@ -917,11 +917,14 @@ import {
   applySlackAction as applySlackActionExternal,
   clearStaleSlackReplyFooters as clearStaleSlackReplyFootersExternal,
   finalizeSlackResponse,
+  postHeldSlackAnswer,
   isSlackStatusBarText,
   slackAgentIdentityOptions,
   slackAgentPostOptions,
   slackStreamRecipient,
   startSlackCodeDiff,
+  type SlackTurn,
+  type SlackTurnHost,
   type SlackTurnState
 } from './platforms/slack/turn-output.js'
 import { slackElicitCards } from './platforms/slack/elicit-card.js'
@@ -1266,7 +1269,12 @@ import {
   type TimerHandle
 } from '@agentconnect.md/connection'
 import { z } from 'zod'
-import { OUTSIDE_HUMAN_SCOPE_REMINDER, isNoResponseBody, isNoResponsePrefix } from './session/no-response.js'
+import {
+  NO_RESPONSE_SENTINEL,
+  OUTSIDE_HUMAN_SCOPE_REMINDER,
+  isNoResponseBody,
+  isNoResponsePrefix
+} from './session/no-response.js'
 import { promptSuggestionOf } from './session/prompt-suggestion.js'
 import { codeHostReplySnapshot, sessionReplyRoute, sessionWakeFields } from './session/reply-route.js'
 import { createWorkspaceReader, WorkspaceConflictError } from './cp/workspace-reader.js'
@@ -2047,6 +2055,12 @@ const TASK_HOLD_CLEAR_MS = 2_000
 const COORDINATOR_THREAD_READ_MS = 5_000
 /** How long a meeting's session waits to be told how the call stands (google-meeting-service.md §8.5). */
 const MEETING_STATE_WAIT_MS = 2_000
+/** Proof-of-concept switch: `1` for every fire, or the comma-separated sender ids (`cron:<id>`) it applies to. */
+const replyOpensThread = (senderId: string): boolean => {
+  const setting = process.env.AGENTCONNECT_REPLY_OPENS_THREAD ?? ''
+  return setting === '1' || setting.split(',').includes(senderId)
+}
+
 // A dispatch gate dropped the fire before its prompt was sent; the anchor gate names its own reason.
 const GATE_DROPPED: TriggerNotStarted = { status: 'skipped', reason: 'dropped before its turn started' }
 const THREAD_NOT_CREATED = 'the thread for this run could not be created'
@@ -27941,7 +27955,10 @@ export class Daemon {
       workBoundary: new WorkBoundary(),
       chrome: {},
       reply: {
-        ...(callMeta?.coordinatorTaskInput || entry.meetingRound || entry.msg.replyInAnchor
+        ...(callMeta?.coordinatorTaskInput ||
+        entry.meetingRound ||
+        entry.msg.replyInAnchor ||
+        entry.msg.replyOpensThread
           ? { taskResult: new FinalReplyCollector() }
           : {}),
         text: '',
@@ -29014,6 +29031,12 @@ export class Daemon {
     }
   }
 
+  /** A fire that posted no anchor opens its thread with the answer, or without one with the last thing the run said. */
+  private async openThreadWithReply(p: Pending, answer = ''): Promise<void> {
+    if (!p.entry.msg.replyOpensThread || p.outputSuppressed) return
+    await postHeldSlackAnswer(this.slackTurnHost(), p, turnState<SlackTurnState>(p), answer)
+  }
+
   /** A schedule or webhook set to show its reply in its anchor gets that post edited to the turn's final answer, which then leaves the thread. */
   private async showReplyInAnchor(
     entry: QueueEntry,
@@ -29120,6 +29143,9 @@ export class Daemon {
     // §7.3 `closeResponse`: exact lookup, so a webchat / hook / dream turn rendering
     // through the core surface does not inherit its platform's closure, and a platform
     // that cannot amend a sent message simply registers none.
+    // The raw text ends in the marker when the run chose silence, even after it narrated its work.
+    if (!p.reply.text.trimEnd().endsWith(NO_RESPONSE_SENTINEL))
+      await this.openThreadWithReply(p, p.reply.taskResult?.answerAfterWork()?.trim())
     await this.turnSurfaces.exact(p.plan.platform)?.closeResponse?.(p)
     await this.showReplyInAnchor(
       entry,
@@ -29316,6 +29342,8 @@ export class Daemon {
       this.clearTurnActivity(run) // clear "is thinking…"
       try {
         await p.signals.applyChain
+        // The failure notice was held like any other text, and it is what this run has to show.
+        await this.openThreadWithReply(p)
       } finally {
         // Continuation closes the browser stream only after the platform failure
         // actions drain (or terminally fail) — never before, so the sinks stay ordered.
@@ -30426,20 +30454,19 @@ export class Daemon {
    *  Core supplies the transcript + status-bar-anchor capabilities and the opaque
    *  state slot Slack owns. */
   private async applySlackAction(p: Pending, action: SlackAction): Promise<void> {
-    await applySlackActionExternal(
-      {
-        recordReplySegment: (turn, text) => this.recordReplySegment(turn as Pending, text),
-        appendTranscript: async (row) => await this.store.appendTranscript(row),
-        getStatusBarTs: async (sessionKey) => await this.store.getStatusBarTs(sessionKey),
-        setStatusBarTs: async (sessionKey, ts) => await this.store.setStatusBarTs(sessionKey, ts),
-        clearStatusBarTs: async (sessionKey) => await this.store.clearStatusBarTs(sessionKey),
-        monotonicTs: () => monotonicTs(),
-        debug: (message) => this.log.debug(message)
-      },
-      p,
-      turnState<SlackTurnState>(p),
-      action
-    )
+    await applySlackActionExternal(this.slackTurnHost(), p, turnState<SlackTurnState>(p), action)
+  }
+
+  private slackTurnHost(): SlackTurnHost<SlackTurn> {
+    return {
+      recordReplySegment: (turn, text) => this.recordReplySegment(turn as Pending, text),
+      appendTranscript: async (row) => await this.store.appendTranscript(row),
+      getStatusBarTs: async (sessionKey) => await this.store.getStatusBarTs(sessionKey),
+      setStatusBarTs: async (sessionKey, ts) => await this.store.setStatusBarTs(sessionKey, ts),
+      clearStatusBarTs: async (sessionKey) => await this.store.clearStatusBarTs(sessionKey),
+      monotonicTs: () => monotonicTs(),
+      debug: (message) => this.log.debug(message)
+    }
   }
 
   /**
@@ -37710,6 +37737,15 @@ export class Daemon {
                 ...(agent.iconUrl ? { iconUrl: agent.iconUrl } : {})
               })
             : undefined
+          const reserveThread = (conn as Partial<SlackConnection>).reserveThread?.bind(conn)
+          if (replyInAnchor && reserveThread && replyOpensThread(msg.sender.id)) {
+            const { threadUrl: _none, ...rest } = msg
+            const thread = reserveThread(target.channel)
+            return {
+              message: { ...rest, channel: target.channel, thread, replyOpensThread: true },
+              postAttempted
+            }
+          }
           postAttempted = true
           const ts = await this.postIntoConfiguredTarget(conn, target.channel, label, () =>
             options

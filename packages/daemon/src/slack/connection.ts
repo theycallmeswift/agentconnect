@@ -39,6 +39,7 @@ import type { Agent, Integration } from '../agents/agent-schema.js'
 import { integrationCore, platformIntegrationConfig } from '../platforms/integration-config.js'
 import { DM_WELCOME_TEXT, dmWelcomeAllowed } from '../platforms/welcome.js'
 import { normalizeSlackEvent, toAttachment, type SlackFile, type SlackMessageEvent } from './normalize.js'
+import { DeferredRoots } from './deferred-roots.js'
 import { ChannelInfoCache } from './channel-info-cache.js'
 import type { SlackChannelInfos } from '../store/slack-channel-infos.js'
 import { SLACK_LIFECYCLE_EVENTS, slackLifecycleRevocation } from './lifecycle.js'
@@ -1357,7 +1358,29 @@ export class SlackConnection implements PlatformConnection {
     return (await this.codeChannel(channel).catch(() => undefined))?.code ? channel : undefined
   }
 
+  private deferredRoots?: DeferredRoots
+
+  /** Reserve a thread whose root is the first message posted to it; nothing reaches Slack until then. */
+  reserveThread(channel: string): string {
+    if (!this.deferredRoots) {
+      this.deferredRoots = new DeferredRoots()
+      this.app.client = this.deferredRoots.wrap(this.app.client)
+    }
+    return this.deferredRoots.reserve(channel, this.deps.now?.() ?? Date.now())
+  }
+
+  /** Whether a reserved thread still has no root post. */
+  awaitsRoot(channel: string, thread: string | undefined): boolean {
+    return this.deferredRoots?.isWaiting(channel, thread) ?? false
+  }
+
+  /** The thread Slack knows for a session's thread; undefined while its root is not posted. */
+  slackThread(channel: string, thread: string): string | undefined {
+    return this.deferredRoots ? this.deferredRoots.slackThread(channel, thread) : thread
+  }
+
   async prepareInboundMessage(msg: NormalizedMessage): Promise<void> {
+    if (msg.thread && this.deferredRoots) msg.thread = this.deferredRoots.sessionThread(msg.channel, msg.thread)
     if (msg.isDm || msg.isGroupDm) {
       msg.standingContext = SLACK_CONVERSATION_CONTEXT
       return

@@ -63,6 +63,8 @@ export interface NormalizedMessage extends Omit<
   cronRun?: { cronId: string; firedAt: string }
   /** A schedule's or webhook's fire whose anchor is edited to show the turn's final reply. */
   replyInAnchor?: boolean
+  /** Proof of concept: the fire posted no anchor, so the turn's answer or its first card opens the thread. */
+  replyOpensThread?: boolean
   /** The CP-owned schedule whose fire started this turn in a room it made: it reads as that schedule's person, and reports no run. */
   roomOfCron?: string
   // S1a open reader (integration-plugin-architecture.md §6.2): the wire reads
