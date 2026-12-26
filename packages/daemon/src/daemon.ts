@@ -918,10 +918,13 @@ import {
   clearStaleSlackReplyFooters as clearStaleSlackReplyFootersExternal,
   finalizeSlackResponse,
   isSlackStatusBarText,
+  openSlackThread,
   slackAgentIdentityOptions,
   slackAgentPostOptions,
   slackStreamRecipient,
   startSlackCodeDiff,
+  type SlackTurn,
+  type SlackTurnHost,
   type SlackTurnState
 } from './platforms/slack/turn-output.js'
 import { slackElicitCards } from './platforms/slack/elicit-card.js'
@@ -1266,7 +1269,18 @@ import {
   type TimerHandle
 } from '@agentconnect.md/connection'
 import { z } from 'zod'
-import { OUTSIDE_HUMAN_SCOPE_REMINDER, isNoResponseBody, isNoResponsePrefix } from './session/no-response.js'
+import {
+  NO_RESPONSE_SENTINEL,
+  OUTSIDE_HUMAN_SCOPE_REMINDER,
+  isNoResponseBody,
+  isNoResponsePrefix
+} from './session/no-response.js'
+import {
+  ANSWER_SUMMARY_SYSTEM_PROMPT,
+  ANSWER_SUMMARY_TIMEOUT_MS,
+  answerPost,
+  buildAnswerSummaryPrompt
+} from './session/answer-summary.js'
 import { promptSuggestionOf } from './session/prompt-suggestion.js'
 import { codeHostReplySnapshot, sessionReplyRoute, sessionWakeFields } from './session/reply-route.js'
 import { createWorkspaceReader, WorkspaceConflictError } from './cp/workspace-reader.js'
@@ -2047,6 +2061,13 @@ const TASK_HOLD_CLEAR_MS = 2_000
 const COORDINATOR_THREAD_READ_MS = 5_000
 /** How long a meeting's session waits to be told how the call stands (google-meeting-service.md §8.5). */
 const MEETING_STATE_WAIT_MS = 2_000
+
+/** Whether a schedule or webhook that shows its reply in its anchor waits for that reply instead of posting an anchor. */
+const deferAnchors = (): boolean => process.env.AGENTCONNECT_REPLY_OPENS_THREAD === '1'
+
+/** What a run with nothing to say posts: the first line of the anchor it replaces, marked as quiet. */
+const nothingToReport = (anchorText: string): string => `${anchorText.trim().split('\n', 1)[0]}: nothing to report`
+
 // A dispatch gate dropped the fire before its prompt was sent; the anchor gate names its own reason.
 const GATE_DROPPED: TriggerNotStarted = { status: 'skipped', reason: 'dropped before its turn started' }
 const THREAD_NOT_CREATED = 'the thread for this run could not be created'
@@ -2169,9 +2190,9 @@ export class Daemon {
     for (const key of [...this.memoryExtractionTokens.keys()]) this.releaseMemoryExtractionToken(key)
   }
   private memoryExtractionDirs = new Map<string, string>()
-  /** Throwaway empty cwd per agent for the console's commit-message pass (never written to). */
+  /** Throwaway empty cwd per agent for its text passes (never written to). */
   private commitMessageDirs = new Map<string, string>()
-  /** The quarantine key of an agent's LAST commit-message pass, so presses don't accumulate one. */
+  /** The quarantine key of an agent's LAST text pass, so passes don't accumulate one. */
   private commitMessageTombstones = new Map<string, string>()
   /** Host instances that failed the trusted/read-only preflight; retry only after host replacement. */
   private memoryExtractionUnavailable = new WeakSet<AcpHost>()
@@ -17666,8 +17687,18 @@ export class Daemon {
     }
   }
 
-  // Run a silent, read-only commit-message pass in a fresh session; credential exposure follows memory-dreaming.md §8.
   private async runCommitMessagePass(
+    agentId: string,
+    systemPrompt: string,
+    prompt: string,
+    signal: AbortSignal
+  ): Promise<{ output: string; stopReason: string }> {
+    return await this.runTextPass('commit-message', agentId, systemPrompt, prompt, signal)
+  }
+
+  // Run a silent, read-only model call that answers with text, in a fresh session; credential exposure follows memory-dreaming.md §8.
+  private async runTextPass(
+    purpose: string,
     agentId: string,
     systemPrompt: string,
     prompt: string,
@@ -17675,7 +17706,7 @@ export class Daemon {
   ): Promise<{ output: string; stopReason: string }> {
     const agent = this.agents.get(agentId)
     if (!agent) throw new Error(`unknown agent ${agentId}`)
-    if (signal.aborted) throw new Error('commit-message pass canceled before dispatch')
+    if (signal.aborted) throw new Error(`${purpose} pass canceled before dispatch`)
     const modelSessionKey = this.modelSessions.enabled ? internalSessionKey.commit(agentId, randomUUID()) : undefined
     const selected = modelSessionKey ? await this.modelSessions.ensure(agent, modelSessionKey) : undefined
     const owner = selected?.hostKey ?? agentHostKey(agentId)
@@ -17701,7 +17732,7 @@ export class Daemon {
         if (!(await host.setSessionPermissionMode(sessionId, readOnlyMode))) {
           throw new Error('runtime rejected the read-only/plan mode')
         }
-        if (signal.aborted) throw new Error('commit-message pass canceled before dispatch')
+        if (signal.aborted) throw new Error(`${purpose} pass canceled before dispatch`)
         const onAbort = () => void host.cancel(sessionId).catch(() => {})
         if (signal.aborted) onAbort()
         else signal.addEventListener('abort', onAbort, { once: true })
@@ -17723,13 +17754,13 @@ export class Daemon {
               this.retainCommitMessageTombstone(agentId, key)
               void detached.catch(() => {})
             },
-            'commit-message pass',
+            `${purpose} pass`,
             HEADLESS_PASS_LIMIT_MS
           )
           // Token counts only, never content: this pass owns no session row to bill, so the operator's
-          // only view of what a wand press cost is this line.
+          // only view of what it cost is this line.
           this.log.debug(
-            `commit-message: agent "${agentId}" answered (${result.stopReason}, ${result.usage?.totalTokens ?? 0} tokens)`
+            `${purpose}: agent "${agentId}" answered (${result.stopReason}, ${result.usage?.totalTokens ?? 0} tokens)`
           )
           return { output: chunks.join(''), stopReason: String(result.stopReason) }
         } finally {
@@ -27941,7 +27972,7 @@ export class Daemon {
       workBoundary: new WorkBoundary(),
       chrome: {},
       reply: {
-        ...(callMeta?.coordinatorTaskInput || entry.meetingRound || entry.msg.replyInAnchor
+        ...(callMeta?.coordinatorTaskInput || entry.meetingRound || entry.msg.replyInAnchor || entry.msg.deferredAnchor
           ? { taskResult: new FinalReplyCollector() }
           : {}),
         text: '',
@@ -29014,6 +29045,47 @@ export class Daemon {
     }
   }
 
+  /** Open the thread of a finished run that posted no anchor, with its answer or the line that says it has none. */
+  private async openThreadWithOutcome(p: Pending, stopReason: AnsweredTurn['stopReason']): Promise<void> {
+    // The raw text ends in the marker when the run chose silence, even after it narrated its work.
+    const rawText = p.reply.text.trim()
+    const quiet = !rawText || rawText.endsWith(NO_RESPONSE_SENTINEL)
+    if (quiet && stopReason === 'cancelled') return
+
+    const answer = quiet ? p.entry.msg.deferredAnchor?.quietText : p.reply.taskResult?.answerAfterWork()?.trim()
+    await this.openThreadWith(p, answer)
+  }
+
+  /** Open the thread of a run that posted no anchor with `answer`, or without one with the last text the run wrote. */
+  private async openThreadWith(p: Pending, answer?: string): Promise<void> {
+    if (!p.entry.msg.deferredAnchor || p.outputSuppressed) return
+
+    const summarize = async (text: string) => await this.summarizeAnswer(p.plan.agentId, text)
+    await openSlackThread(this.slackTurnHost(), p, turnState<SlackTurnState>(p), summarize, answer)
+  }
+
+  /** The post for an answer too long to read in a channel, from a model call of its own; a failed call costs only the summary. */
+  private async summarizeAnswer(agentId: string, answer: string): Promise<string> {
+    try {
+      const { output, stopReason } = await this.onAgentHost(agentId, () =>
+        this.runTextPass(
+          'answer-summary',
+          agentId,
+          ANSWER_SUMMARY_SYSTEM_PROMPT,
+          buildAnswerSummaryPrompt(answer),
+          AbortSignal.timeout(ANSWER_SUMMARY_TIMEOUT_MS)
+        )
+      )
+
+      // A call cut short leaves half a summary.
+      return answerPost(answer, stopReason === 'end_turn' ? output : undefined)
+    } catch (err) {
+      this.log.warn(`answer-summary: agent "${agentId}" gave none (${formatErr(err)}) — posting its opening paragraph`)
+
+      return answerPost(answer)
+    }
+  }
+
   /** A schedule or webhook set to show its reply in its anchor gets that post edited to the turn's final answer, which then leaves the thread. */
   private async showReplyInAnchor(
     entry: QueueEntry,
@@ -29118,6 +29190,7 @@ export class Daemon {
     // state of every streamed tool call durable now rather than on the buffer's own timer.
     await this.store.flushToolCallWrites()
     await p.signals.applyChain
+    await this.openThreadWithOutcome(p, stopReason)
     // Every section has now been delivered, so the complete logical response exists and
     // exactly one of its messages can be marked final (§5.5). Must run AFTER applyChain:
     // before it, the message being closed might not be the last one posted.
@@ -29321,6 +29394,8 @@ export class Daemon {
       this.clearTurnActivity(run) // clear "is thinking…"
       try {
         await p.signals.applyChain
+        // The failure notice is the last text the run wrote.
+        await this.openThreadWith(p)
       } finally {
         // Continuation closes the browser stream only after the platform failure
         // actions drain (or terminally fail) — never before, so the sinks stay ordered.
@@ -30431,20 +30506,20 @@ export class Daemon {
    *  Core supplies the transcript + status-bar-anchor capabilities and the opaque
    *  state slot Slack owns. */
   private async applySlackAction(p: Pending, action: SlackAction): Promise<void> {
-    await applySlackActionExternal(
-      {
-        recordReplySegment: (turn, text) => this.recordReplySegment(turn as Pending, text),
-        appendTranscript: async (row) => await this.store.appendTranscript(row),
-        getStatusBarTs: async (sessionKey) => await this.store.getStatusBarTs(sessionKey),
-        setStatusBarTs: async (sessionKey, ts) => await this.store.setStatusBarTs(sessionKey, ts),
-        clearStatusBarTs: async (sessionKey) => await this.store.clearStatusBarTs(sessionKey),
-        monotonicTs: () => monotonicTs(),
-        debug: (message) => this.log.debug(message)
-      },
-      p,
-      turnState<SlackTurnState>(p),
-      action
-    )
+    await applySlackActionExternal(this.slackTurnHost(), p, turnState<SlackTurnState>(p), action)
+  }
+
+  /** The core capabilities Slack's turn output needs. */
+  private slackTurnHost(): SlackTurnHost<SlackTurn> {
+    return {
+      recordReplySegment: (turn, text) => this.recordReplySegment(turn as Pending, text),
+      appendTranscript: async (row) => await this.store.appendTranscript(row),
+      getStatusBarTs: async (sessionKey) => await this.store.getStatusBarTs(sessionKey),
+      setStatusBarTs: async (sessionKey, ts) => await this.store.setStatusBarTs(sessionKey, ts),
+      clearStatusBarTs: async (sessionKey) => await this.store.clearStatusBarTs(sessionKey),
+      monotonicTs: () => monotonicTs(),
+      debug: (message) => this.log.debug(message)
+    }
   }
 
   /**
@@ -37715,6 +37790,19 @@ export class Daemon {
                 ...(agent.iconUrl ? { iconUrl: agent.iconUrl } : {})
               })
             : undefined
+          const reservedThread =
+            replyInAnchor && deferAnchors()
+              ? (conn as Partial<SlackConnection>).reserveThread?.(target.channel)
+              : undefined
+          if (reservedThread) {
+            const { threadUrl: _threadUrl, ...unlinked } = msg
+            const deferredAnchor = { quietText: nothingToReport(anchorText) }
+            return {
+              message: { ...unlinked, channel: target.channel, thread: reservedThread, deferredAnchor },
+              postAttempted
+            }
+          }
+
           postAttempted = true
           const ts = await this.postIntoConfiguredTarget(conn, target.channel, label, () =>
             options

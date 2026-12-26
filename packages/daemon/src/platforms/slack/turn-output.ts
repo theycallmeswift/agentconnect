@@ -1,6 +1,10 @@
 // Slack owns native task views, chrome and reply rendering; core callers retain their platform guards.
 import type { SlackConnection, SlackPostOptions, SlackStatusOptions, SlackTurnStream } from '../../slack/connection.js'
 import type { SlackAction } from '../../slack/render.js'
+import { splitIntoSections } from '../../slack/formatter.js'
+import { flattenUnsafeLinks } from '../../messages/agent-links.js'
+import type { WorkspaceFileLinkResolver } from '../../messages/workspace-file-links.js'
+import { MAX_POSTED_ANSWER_CHARS } from '../../session/answer-summary.js'
 import { startCodeDiff, type CodeDiffHost, type CodeDiffOutput } from './code-diff.js'
 import { TaskDiffUnavailable, type TaskDiff } from '../../workspace/task-diff.js'
 
@@ -19,6 +23,8 @@ export interface SlackTurnState {
   streamDead?: boolean
   // Cards name this human recipient, or the bot itself when no person started the turn.
   recipient?: string
+  // The last text the turn wrote while its thread had no root post.
+  heldPost?: string
 }
 
 export async function startSlackCodeDiff(
@@ -462,6 +468,31 @@ async function postSlackReply<TTurn extends SlackTurn>(
   return ts
 }
 
+/** Open a thread that still has no root with the turn's answer, or with its summary and the answer under it when it is long. */
+export async function openSlackThread<TTurn extends SlackTurn>(
+  host: SlackTurnHost<TTurn>,
+  p: TTurn & { resolveFileLink?: WorkspaceFileLinkResolver },
+  state: SlackTurnState,
+  summarize: (answer: string) => Promise<string>,
+  answer?: string
+): Promise<void> {
+  const conn = p.conn as SlackConnection | undefined
+  if (!conn?.awaitsRoot?.(p.plan.channel, p.plan.thread)) return
+
+  // A turn that ends on a tool call has no answer after it, so the last text it wrote stands in.
+  const flatten = (markdown: string) => flattenUnsafeLinks(markdown, { resolveFileLink: p.resolveFileLink })
+  const text = answer ? flatten(answer) : (state.heldPost ?? '')
+  const summary = text.length > MAX_POSTED_ANSWER_CHARS ? [flatten(await summarize(text))] : []
+  const sections = splitIntoSections(text, undefined, p.plan.protectedAddresses).filter((section) => section.trim())
+  const messages = [...summary, ...sections]
+
+  for (const [index, message] of messages.entries()) {
+    const last = index === messages.length - 1
+    // Only the last message carries the footer: taking it back off the post would mark the post edited.
+    await postSlackReply(host, conn, p, state, message, last, last)
+  }
+}
+
 /** Push the stored session title once the status or stream write that just landed registered the thread (an earlier rename is refused). */
 async function flushSessionTitle(conn: SlackConnection, p: SlackTurn): Promise<void> {
   const title = p.chrome.sessionTitleToPush
@@ -505,10 +536,15 @@ export async function applySlackAction<TTurn extends SlackTurn>(
   // connection (or a test fake with the same shape) — cast rather than instanceof so
   // duck-typed fakes work. Headless (no conn) no-ops.
   const conn = p.conn as SlackConnection | undefined
-  if (!conn) {
+  // Only a notice or a card may open a thread with no root: other text is held for the turn's end, and chrome is dropped.
+  const holding = action.kind !== 'notice' && conn?.awaitsRoot?.(p.plan.channel, p.plan.thread)
+  if (!conn || holding) {
+    if (holding && action.kind === 'attribution')
+      p.attribution = { blocks: action.blocks, key: JSON.stringify(action.blocks) }
     // Headless fires have no platform-send boundary, but their agent reply should
     // still be readable in the session transcript.
     if (action.kind === 'post') {
+      if (holding) state.heldPost = action.text
       await host.appendTranscript({
         channel: p.plan.transcriptChannel,
         thread: p.plan.statusThread,

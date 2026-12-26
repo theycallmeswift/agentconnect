@@ -1,6 +1,7 @@
 import { isMintedChannel } from '@agentconnect.md/protocol'
 import { isAppendCoordinate } from '../session/append-coordinate.js'
 import { isSubsessionCoordinate } from '../session/subsession-coordinate.js'
+import type { SlackConnection } from '../slack/connection.js'
 import type { SessionRecord } from '../store/local-store.js'
 import { mattermostThreadUrl } from './mattermost/module.js'
 import { slackThreadUrl } from './slack/permalink.js'
@@ -25,12 +26,12 @@ type SessionLinkStrategy = (connection: SessionLinkConnection | undefined, sessi
 const STRATEGIES = new Map<string, SessionLinkStrategy>([
   [
     'slack',
-    (connection, session) =>
-      slackThreadUrl(
-        (connection as { workspaceUrl?: string } | undefined)?.workspaceUrl,
-        session.channel,
-        session.thread
-      )
+    (connection, session) => {
+      const slack = connection as Partial<Pick<SlackConnection, 'workspaceUrl' | 'threadUrl'>> | undefined
+      if (slack?.threadUrl) return slack.threadUrl(session.channel, session.thread)
+
+      return slackThreadUrl(slack?.workspaceUrl, session.channel, session.thread)
+    }
   ],
   [
     'mattermost',
