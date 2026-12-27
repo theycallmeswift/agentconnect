@@ -1,9 +1,9 @@
 // The post that stands for a long answer.
 import { describe, expect, it } from 'vitest'
-import { MAX_POSTED_ANSWER_CHARS, answerPost } from '../src/session/answer-summary.js'
+import { MAX_SUMMARY_CHARS, answerPost } from '../src/session/answer-summary.js'
 
 const OPENING = '**Weekly digest**\n\nA short week.'
-const LONG_TEXT = 'word '.repeat(MAX_POSTED_ANSWER_CHARS)
+const LONG_TEXT = 'word '.repeat(MAX_SUMMARY_CHARS)
 
 describe('answerPost', () => {
   it.each([
@@ -18,7 +18,7 @@ describe('answerPost', () => {
   it('cuts an opening paragraph that is itself too long', () => {
     const post = answerPost(LONG_TEXT)
 
-    expect(post).toHaveLength(MAX_POSTED_ANSWER_CHARS)
+    expect(post).toHaveLength(MAX_SUMMARY_CHARS)
     expect(post.endsWith('…')).toBe(true)
   })
 })

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { Daemon } from '../src/daemon.js'
 import type { NormalizedMessage } from '../src/messages/normalized.js'
 import { applySlackAction, openSlackThread, type SlackTurnState } from '../src/platforms/slack/turn-output.js'
+import { MAX_POSTED_ANSWER_CHARS } from '../src/session/answer-summary.js'
 import { NO_RESPONSE_SENTINEL } from '../src/session/no-response.js'
 import { SlackConnection } from '../src/slack/connection.js'
 
@@ -76,9 +77,18 @@ describe('a run whose reply opens its thread', () => {
     expect(run.posts).toEqual([{ text: 'All clear.', thread: undefined }])
   })
 
+  it('opens with the whole of an answer at the length limit', async () => {
+    const run = startRun()
+    const answer = 'a'.repeat(MAX_POSTED_ANSWER_CHARS)
+
+    await run.finish(answer, async () => 'Unused summary.')
+
+    expect(run.posts).toEqual([{ text: answer, thread: undefined }])
+  })
+
   it('opens with a summary of a long answer and puts the whole answer in the thread', async () => {
     const run = startRun()
-    const answer = `Digest\n\n${'word '.repeat(400).trim()}`
+    const answer = 'a'.repeat(MAX_POSTED_ANSWER_CHARS + 1)
 
     await run.finish(answer, async () => '40 items, none urgent.')
 

@@ -1,7 +1,10 @@
 // The post that stands for an answer too long to read in a channel; the answer itself goes in the thread.
 
-/** The longest answer that is posted whole, in characters: about what a reader takes in at a glance. */
-export const MAX_POSTED_ANSWER_CHARS = 1_500
+/** The longest answer that is posted whole, in characters; a longer one is posted as its summary. */
+export const MAX_POSTED_ANSWER_CHARS = 5_000
+
+/** The longest post that stands for an answer, in characters: a summary, or the opening in its place. */
+export const MAX_SUMMARY_CHARS = 1_500
 
 /** How long the run's post waits for its summary before the opening paragraph stands in. */
 export const ANSWER_SUMMARY_TIMEOUT_MS = 60_000
@@ -34,11 +37,11 @@ const TITLE_ONLY = /^(#{1,6} .*|\*\*.*\*\*)$/
 /** The model's summary, or the answer's title and opening paragraph when there is none short enough to post. */
 export function answerPost(answer: string, summary = ''): string {
   const post = summary.trim()
-  if (post && post.length <= MAX_POSTED_ANSWER_CHARS) return post
+  if (post && post.length <= MAX_SUMMARY_CHARS) return post
 
   const paragraphs = answer.trim().split(/\n\s*\n/)
   const firstBody = paragraphs.findIndex((paragraph) => !TITLE_ONLY.test(paragraph))
   const opening = paragraphs.slice(0, firstBody + 1).join('\n\n') || answer.trim()
 
-  return opening.length <= MAX_POSTED_ANSWER_CHARS ? opening : `${opening.slice(0, MAX_POSTED_ANSWER_CHARS - 1)}…`
+  return opening.length <= MAX_SUMMARY_CHARS ? opening : `${opening.slice(0, MAX_SUMMARY_CHARS - 1)}…`
 }
