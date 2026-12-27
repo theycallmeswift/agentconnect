@@ -37792,7 +37792,7 @@ export class Daemon {
             : undefined
           const reservedThread =
             replyInAnchor && deferAnchors()
-              ? (conn as Partial<SlackConnection>).reserveThread?.(target.channel)
+              ? await (conn as Partial<SlackConnection>).reserveThread?.(target.channel)
               : undefined
           if (reservedThread) {
             const { threadUrl: _threadUrl, ...unlinked } = msg

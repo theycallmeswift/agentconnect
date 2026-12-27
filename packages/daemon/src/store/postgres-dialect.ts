@@ -185,6 +185,7 @@ export const canonicalColumns = [
   'resolvedByName',
   'retentionKeptAt',
   'retentionRecheckAt',
+  'reservedAt',
   'retractedAt',
   'resultLedger',
   'revision',

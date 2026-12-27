@@ -267,6 +267,16 @@ export const STORE_RETENTION_RULES: readonly StoreRetentionRule[] = [
     where: "state <> 'pending'",
     horizonMs: DAY_MS
   },
+  {
+    // The link from a Slack post to the session that wrote it is needed for as long as that session exists.
+    id: 'slack-deferred-root',
+    table: 'slack_deferred_root',
+    key: ['teamId', 'botUserId', 'channel', 'thread'],
+    clock: 'reservedAt',
+    where: `NOT EXISTS (SELECT 1 FROM sessions
+      WHERE sessions.channel = slack_deferred_root.channel AND sessions.thread = slack_deferred_root.thread)`,
+    horizonMs: DEFAULT_STORE_HORIZON_MS
+  },
   // ── model-catalog cache: reclaimed by age, and sooner when its writer is gone ──
   {
     id: 'catalog-meta',

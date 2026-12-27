@@ -1,5 +1,6 @@
 // A run's Slack thread whose root post does not exist until the run has something to show.
 import { randomInt } from 'node:crypto'
+import type { SlackDeferredRoot } from '../store/slack-deferred-roots.js'
 
 type ApiPayload = Record<string, unknown>
 type ApiMethod = (...args: unknown[]) => unknown
@@ -9,21 +10,36 @@ const CHANNEL_KEYS = ['channel', 'channel_id'] as const
 /** The argument names Slack's Web API uses for a message or thread. */
 const THREAD_KEYS = ['thread_ts', 'ts', 'message_ts', 'timestamp'] as const
 
-/** Maps the stand-in thread id a session is keyed on to the post that became its root, in memory only. */
+/** Maps the stand-in thread id a session is keyed on to the post that became its root. */
 export class DeferredRoots {
   /** `channel:stand-in` to the root post, or to undefined while nothing is posted. */
   private readonly roots = new Map<string, string | undefined>()
   /** `channel:root post` to the stand-in. */
   private readonly standIns = new Map<string, string>()
 
+  /** `save` keeps a reservation, then its root, for the next connection, which starts from them as `saved`. */
+  constructor(
+    private readonly save: (reserved: SlackDeferredRoot) => Promise<void>,
+    saved: readonly SlackDeferredRoot[] = []
+  ) {
+    for (const { channel, thread, root } of saved) this.remember(channel, thread, root)
+  }
+
   /** Reserve a thread in `channel`; its stand-in is shaped like a Slack ts because transcripts order by it. */
-  reserve(channel: string, nowMs: number): string {
+  async reserve(channel: string, nowMs: number): Promise<string> {
     const standIn = `${Math.floor(nowMs / 1000)}.${String(randomInt(1_000_000)).padStart(6, '0')}`
     if (this.roots.has(`${channel}:${standIn}`)) return this.reserve(channel, nowMs)
 
-    this.roots.set(`${channel}:${standIn}`, undefined)
+    this.remember(channel, standIn)
+    await this.save({ channel, thread: standIn })
 
     return standIn
+  }
+
+  /** Record a reservation, and its root once it has one. */
+  private remember(channel: string, standIn: string, root?: string): void {
+    this.roots.set(`${channel}:${standIn}`, root)
+    if (root) this.standIns.set(`${channel}:${root}`, standIn)
   }
 
   /** Whether `thread` is reserved and still has no root post. */
@@ -87,8 +103,8 @@ export class DeferredRoots {
   private async postRoot<T extends { ts?: string }>(channel: string, standIn: string, post: Promise<T>): Promise<T> {
     const result = await post
     if (result?.ts) {
-      this.roots.set(`${channel}:${standIn}`, result.ts)
-      this.standIns.set(`${channel}:${result.ts}`, standIn)
+      this.remember(channel, standIn, result.ts)
+      await this.save({ channel, thread: standIn, root: result.ts })
     }
 
     return result

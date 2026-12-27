@@ -31,6 +31,7 @@ import { MEETING_APPROVAL_SCHEMA, MeetingApprovalStore } from './meeting-approva
 import { MEETING_SERVICE_SCHEMA, MeetingServiceState } from './meeting-service.js'
 import { HANDBOOK_LEDGER_SCHEMA, HandbookLedger } from './handbook-ledger.js'
 import { SLACK_CHANNEL_INFO_SCHEMA, SlackChannelInfos } from './slack-channel-infos.js'
+import { SLACK_DEFERRED_ROOT_SCHEMA, SlackDeferredRoots } from './slack-deferred-roots.js'
 import { WORK_CANVAS_SCHEMA, WorkCanvases } from './work-canvases.js'
 import { EMAIL_MESSAGE_SCHEMA, EmailMessages } from './email-messages.js'
 import { newSessionMessageId, SESSION_MESSAGE_SCHEMA, SessionMessages } from './session-messages.js'
@@ -3278,6 +3279,8 @@ export class LocalStore {
   readonly meetingApprovals: MeetingApprovalStore
   readonly handbook: HandbookLedger
   readonly slackChannelInfos: SlackChannelInfos
+  /** The post that opened each reserved Slack thread. */
+  readonly slackDeferredRoots: SlackDeferredRoots
   /** Each channel's Work page and each targeted cron's latest anchor (assistant-mode.md §5.19). */
   readonly workCanvases: WorkCanvases
   /** The mail each agent's address received and sent, by message ID (email-integration.md §5.6). */
@@ -3336,6 +3339,7 @@ export class LocalStore {
     this.meetingApprovals = new MeetingApprovalStore({ query: (sql, params) => this.db.query(sql, params) })
     this.handbook = new HandbookLedger({ query: (sql, params) => this.db.query(sql, params) })
     this.slackChannelInfos = new SlackChannelInfos({ query: (sql, params) => this.db.query(sql, params) })
+    this.slackDeferredRoots = new SlackDeferredRoots({ query: (sql, params) => this.db.query(sql, params) })
     this.workCanvases = new WorkCanvases({ query: (sql, params) => this.db.query(sql, params) })
     this.emailMessages = new EmailMessages({ query: (sql, params) => this.db.query(sql, params) })
     this.sessionMessages = new SessionMessages({ query: (sql, params) => this.db.query(sql, params) })
@@ -3439,6 +3443,7 @@ export class LocalStore {
       ${MEETING_APPROVAL_SCHEMA}
       ${HANDBOOK_LEDGER_SCHEMA}
       ${SLACK_CHANNEL_INFO_SCHEMA}
+      ${SLACK_DEFERRED_ROOT_SCHEMA}
       ${WORK_CANVAS_SCHEMA}
       ${EMAIL_MESSAGE_SCHEMA}
       ${SESSION_MESSAGE_SCHEMA}

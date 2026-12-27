@@ -800,6 +800,15 @@ export class ConnectionReconciler {
     }
   }
 
+  /** The store's reserved threads, read when used for the same reason. */
+  private savedRoots(): NonNullable<SlackDeps['savedRoots']> {
+    return {
+      list: async (teamId, botUserId) => await this.host.store().slackDeferredRoots.list(teamId, botUserId),
+      put: async (teamId, botUserId, saved, now) =>
+        await this.host.store().slackDeferredRoots.put(teamId, botUserId, saved, now)
+    }
+  }
+
   /** The deps every Slack SOCKET shares; `conn` is a thunk so each callback reads the connection it was built for, and `group` is the roster it opens with. */
   private slackSocketDeps(conn: () => SlackConnection, group: ConsolidatedGroup): Omit<SlackDeps, 'group'> {
     return {
@@ -881,6 +890,7 @@ export class ConnectionReconciler {
           group,
           now: () => this.host.clock().now(),
           channelInfos: this.sharedChannelInfos(),
+          savedRoots: this.savedRoots(),
           ...this.slackSocketDeps(() => conn, group)
         },
         this.host.slackAppFactory()
@@ -1171,6 +1181,7 @@ export class ConnectionReconciler {
             group,
             now: () => this.host.clock().now(),
             channelInfos: this.sharedChannelInfos(),
+            savedRoots: this.savedRoots(),
             ...this.slackSocketDeps(() => conn, group)
           },
           this.host.slackAppFactory()
@@ -1222,6 +1233,7 @@ export class ConnectionReconciler {
             group,
             now: () => this.host.clock().now(),
             channelInfos: this.sharedChannelInfos(),
+            savedRoots: this.savedRoots(),
             sendOnly: true,
             newTraceId: () => randomUUID(),
             onMessage: () => {}, // never called (relay owns inbound)
@@ -1983,6 +1995,7 @@ export class ConnectionReconciler {
         group,
         now: () => this.host.clock().now(),
         channelInfos: this.sharedChannelInfos(),
+        savedRoots: this.savedRoots(),
         ...this.slackSocketDeps(() => conn, group)
       },
       this.host.slackAppFactory()

@@ -42,6 +42,7 @@ import { normalizeSlackEvent, toAttachment, type SlackFile, type SlackMessageEve
 import { DeferredRoots } from './deferred-roots.js'
 import { ChannelInfoCache } from './channel-info-cache.js'
 import type { SlackChannelInfos } from '../store/slack-channel-infos.js'
+import type { SlackDeferredRoot, SlackDeferredRoots } from '../store/slack-deferred-roots.js'
 import { SLACK_LIFECYCLE_EVENTS, slackLifecycleRevocation } from './lifecycle.js'
 import type { CredentialRevocation } from '../platforms/credential-revocation.js'
 import type { Attachment, NormalizedMessage } from '../messages/normalized.js'
@@ -474,6 +475,8 @@ export interface SlackDeps {
   now?: () => number
   /** conversations.info answers shared with every member serving this bot (store/slack-channel-infos.ts); absent ⇒ this process only. */
   channelInfos?: Pick<SlackChannelInfos, 'get' | 'put'>
+  /** Where reserved threads outlive this connection (store/slack-deferred-roots.ts); absent ⇒ this connection only. */
+  savedRoots?: Pick<SlackDeferredRoots, 'list' | 'put'>
   onMessage: (msg: NormalizedMessage) => void
   onAppHomeOpened?: (channel: string) => Promise<void>
   /** Fired when a user starts a new Assistant thread ("new chat") in a DM — a fresh session where the DM appends. */
@@ -1232,7 +1235,7 @@ export class SlackConnection implements PlatformConnection {
   /** Last title written per `channel:thread` — every turn re-pushes the stored title, so
    *  unchanged repeats must not spend an API call. Grows like sessionLifecycle: unevicted. */
   private lastTitles = new Map<string, string>()
-  /** Set by the first reserved thread, so a connection that reserves none keeps its plain client. */
+  /** Set by the first reserved thread, saved or new, so a connection with none keeps its plain client. */
   private deferredRoots?: DeferredRoots
   /** One conversations.info answer per channel for a minute, shared by every reader of it (slack/channel-info-cache.ts). */
   private readonly channelInfos = new ChannelInfoCache<SlackConversationInfo>(
@@ -1361,13 +1364,38 @@ export class SlackConnection implements PlatformConnection {
   }
 
   /** Reserve a thread whose root is the first message posted to it; nothing reaches Slack until then. */
-  reserveThread(channel: string): string {
-    if (!this.deferredRoots) {
-      this.deferredRoots = new DeferredRoots()
-      this.app.client = this.deferredRoots.wrap(this.app.client)
-    }
+  async reserveThread(channel: string): Promise<string> {
+    const roots = this.deferredRoots ?? this.trackRoots([])
 
-    return this.deferredRoots.reserve(channel, this.deps.now?.() ?? Date.now())
+    return await roots.reserve(channel, this.deps.now?.() ?? Date.now())
+  }
+
+  /** Send every later call through the reserved threads, starting from the saved ones. */
+  private trackRoots(saved: readonly SlackDeferredRoot[]): DeferredRoots {
+    const roots = new DeferredRoots((reserved) => this.saveRoot(reserved), saved)
+    this.deferredRoots = roots
+    this.app.client = roots.wrap(this.app.client)
+
+    return roots
+  }
+
+  /** A failed save only costs the link after a restart, so it never fails the run. */
+  private async saveRoot(reserved: SlackDeferredRoot): Promise<void> {
+    try {
+      await this.deps.savedRoots?.put(this.teamId, this.botUserId, reserved, this.deps.now?.() ?? Date.now())
+    } catch (err) {
+      this.deps.log?.warn(`slack: could not save the thread reserved in ${reserved.channel}: ${(err as Error).message}`)
+    }
+  }
+
+  /** Pick up the threads this bot reserved before this connection opened. */
+  private async restoreRoots(): Promise<void> {
+    try {
+      const saved = (await this.deps.savedRoots?.list(this.teamId, this.botUserId)) ?? []
+      if (saved.length > 0) this.trackRoots(saved)
+    } catch (err) {
+      this.deps.log?.warn(`slack: could not read the reserved threads: ${(err as Error).message}`)
+    }
   }
 
   /** Whether a reserved thread still has no root post. */
@@ -1609,6 +1637,7 @@ export class SlackConnection implements PlatformConnection {
     this.teamId = auth.team_id && /^T[A-Z0-9]+$/.test(auth.team_id) ? auth.team_id : ''
     this.enterpriseId = auth.enterprise_id ?? ''
     log?.debug(`slack: auth.test ok → bot user ${this.botUserId} (bot_id ${this.botId || 'n/a'})`)
+    await this.restoreRoots()
     // Send-only (shared bot): no Socket Mode socket, no event/action handlers, no
     // app.start(). Identity is resolved above (for mention rendering / echo id); the
     // relay owns inbound. Return before any handler registration.
