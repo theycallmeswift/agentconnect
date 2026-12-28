@@ -4,13 +4,14 @@ import { openThreadWithFailure, openThreadWithOutcome, reserveReplyThread } from
 import type { NormalizedMessage } from '../src/messages/normalized.js'
 import { openSlackThread } from '../src/platforms/slack/open-thread.js'
 import { applySlackAction, type SlackTurnState } from '../src/platforms/slack/turn-output.js'
+import { MAX_POSTED_ANSWER_CHARS } from '../src/session/answer-summary.js'
 import { NO_RESPONSE_SENTINEL } from '../src/session/no-response.js'
 import { SlackConnection } from '../src/slack/connection.js'
-import { SLACK_MARKDOWN_BLOCK_LIMIT } from '../src/slack/formatter.js'
 
 const CHANNEL = 'C1'
 const ROOT = '1800000000.000100'
 const ANCHOR_TEXT = '⏰ Quiet check\nPrompt: look for new issues'
+const SUMMARY = '40 items, none urgent.'
 const QUIET_TEXT = '⏰ Quiet check: nothing to report'
 
 const fire = (msg: Partial<NormalizedMessage> = {}) =>
@@ -53,7 +54,9 @@ async function startRun() {
   const turn = { conn: connection, plan, chrome: {}, reply, entry: { msg } } as never
   const state: SlackTurnState = {}
   const host = { appendTranscript: vi.fn(), monotonicTs: () => '1', debug: () => {} } as never
-  const surface = { openThread: (_turn: unknown, answer?: string) => openSlackThread(host, turn, state, answer) }
+  const surface = {
+    openThread: (_turn: unknown, answer?: string) => openSlackThread(host, turn, state, async () => SUMMARY, answer)
+  }
 
   return {
     connection,
@@ -108,12 +111,25 @@ describe('a run whose reply opens its thread', () => {
     expect(run.posts).toEqual([{ text: 'All clear.', thread: undefined }])
   })
 
-  it('puts what does not fit in one Slack message under the root', async () => {
+  it('opens with the whole of an answer at the length limit', async () => {
     const run = await startRun()
+    const answer = 'a'.repeat(MAX_POSTED_ANSWER_CHARS)
 
-    await run.finish('a'.repeat(SLACK_MARKDOWN_BLOCK_LIMIT + 1))
+    await run.finish(answer)
 
-    expect(run.posts.map((post) => post.thread)).toEqual([undefined, ROOT])
+    expect(run.posts).toEqual([{ text: answer, thread: undefined }])
+  })
+
+  it('opens with a summary of a longer answer and puts the whole answer under it', async () => {
+    const run = await startRun()
+    const answer = 'a'.repeat(MAX_POSTED_ANSWER_CHARS + 1)
+
+    await run.finish(answer)
+
+    expect(run.posts).toEqual([
+      { text: SUMMARY, thread: undefined },
+      { text: answer, thread: ROOT }
+    ])
   })
 
   it('opens with a card that needs a person and puts the answer under it once', async () => {

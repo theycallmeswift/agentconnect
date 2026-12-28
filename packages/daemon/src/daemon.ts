@@ -1270,6 +1270,7 @@ import {
 } from '@agentconnect.md/connection'
 import { z } from 'zod'
 import { OUTSIDE_HUMAN_SCOPE_REMINDER, isNoResponseBody, isNoResponsePrefix } from './session/no-response.js'
+import { summarizeAnswer } from './session/answer-summary.js'
 import { promptSuggestionOf } from './session/prompt-suggestion.js'
 import { codeHostReplySnapshot, sessionReplyRoute, sessionWakeFields } from './session/reply-route.js'
 import { createWorkspaceReader, WorkspaceConflictError } from './cp/workspace-reader.js'
@@ -2448,7 +2449,14 @@ export class Daemon {
         // §5.5: resolve the closing routing facts before the final body flush, so a
         // terminal section posted at finalization is born `final` (no closing edit).
         prepareResponseClosure: (p) => this.prepareSlackResponseClosure(p),
-        openThread: (p, answer) => openSlackThread(this.slackTurnHost(), p, turnState<SlackTurnState>(p), answer),
+        openThread: (p, answer) =>
+          openSlackThread(
+            this.slackTurnHost(),
+            p,
+            turnState<SlackTurnState>(p),
+            (text) => this.summarizeAnswer(p.plan.agentId, text),
+            answer
+          ),
         // §5.5: re-stamp the delivered answer as this response's one `final` event.
         closeResponse: (p) => this.closeSlackResponse(p),
         // Stop both publishers when the turn is cancelled, displaced, fenced or shut down.
@@ -30311,6 +30319,15 @@ export class Daemon {
    *  state slot Slack owns. */
   private async applySlackAction(p: Pending, action: SlackAction): Promise<void> {
     await applySlackActionExternal(this.slackTurnHost(), p, turnState<SlackTurnState>(p), action)
+  }
+
+  /** The post that stands for a long answer, written by a read-only pass on the agent's own runtime. */
+  private async summarizeAnswer(agentId: string, answer: string): Promise<string> {
+    return await summarizeAnswer(
+      answer,
+      (request) => this.onAgentHost(agentId, () => this.textPasses.run({ ...request, agentId })),
+      (message) => this.log.warn(message)
+    )
   }
 
   /** The core capabilities Slack's turn output needs. */
