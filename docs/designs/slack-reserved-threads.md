@@ -33,3 +33,10 @@ client, so no caller has to know that a thread is reserved.
 | A link to the thread                   | `undefined`, so approval DMs and the Work page leave it out | The root's permalink             |
 
 `awaitsRoot(channel, thread)` tells a caller whether the root is still missing.
+
+## 4. Across a restart
+
+The local store keeps each reservation, and then its root, in `slack_reserved_thread`, per workspace
+and bot. A connection loads them when it opens, so a reply still finds its session, and a run that
+had not posted yet still opens its thread. A failed save is logged and costs only that link after a
+restart. Retention keeps a row for as long as its session exists.
