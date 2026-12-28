@@ -144,6 +144,8 @@ export interface TurnOutputSurface<TTurn, TAction, TConv, TMessage> {
    *  (Slack retries stale footer removals). Exact-lookup only, like
    *  {@link onSuppress}. */
   onSettle?(turn: TTurn): Promise<void>
+  /** Open a reserved thread this turn has not posted in yet, with `answer` or else the last text it wrote. Exact-lookup only. */
+  openThread?(turn: TTurn, answer?: string): Promise<void>
   /**
    * Resolve the closing routing facts of this turn's logical response BEFORE its
    * final body flush (send-message-routing-rework.md §5.5). The complete answer

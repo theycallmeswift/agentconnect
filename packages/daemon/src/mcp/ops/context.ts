@@ -128,6 +128,8 @@ export interface MessageGateway {
   threadOfPost?(postId: string): string | undefined
   /** The one thread a conversation keys on where the platform keys it as one session (a Slack code channel); undefined where a root post threads off itself. */
   roomThread?(channel: string): Promise<string | undefined>
+  /** Hold a thread whose first message becomes its root post; undefined, like an absent port, where a run needs its anchor first. */
+  reserveThread?(channel: string): Promise<string | undefined>
   /** Enter a public conversation the bot is not in; offered only where a bot can join one by itself (Slack). */
   joinChannel?(channel: string): Promise<void>
   /** `user` is the counterpart of a 1:1 direct conversation, where the platform names one. */

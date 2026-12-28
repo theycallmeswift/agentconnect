@@ -19,6 +19,8 @@ export interface SlackTurnState {
   streamDead?: boolean
   // Cards name this human recipient, or the bot itself when no person started the turn.
   recipient?: string
+  // The last text the turn wrote while its thread had no root post.
+  heldPost?: string
 }
 
 export async function startSlackCodeDiff(
@@ -416,7 +418,7 @@ async function findExistingSlackStatusBarTs(conn: SlackConnection, p: SlackTurn)
 /** Shared reply-message boundary for every output mode. The new message is born with
  *  the current footer; only after that post succeeds do we strip the footer from the
  *  previous reply owner and move the pointer. */
-async function postSlackReply<TTurn extends SlackTurn>(
+export async function postSlackReply<TTurn extends SlackTurn>(
   host: SlackTurnHost<TTurn>,
   conn: SlackConnection,
   p: TTurn,
@@ -505,10 +507,15 @@ export async function applySlackAction<TTurn extends SlackTurn>(
   // connection (or a test fake with the same shape) — cast rather than instanceof so
   // duck-typed fakes work. Headless (no conn) no-ops.
   const conn = p.conn as SlackConnection | undefined
-  if (!conn) {
+  // Only a notice or a card may open a reserved thread: other text is held for the turn's end, and chrome is dropped.
+  const holding = action.kind !== 'notice' && conn?.awaitsRoot?.(p.plan.channel, p.plan.thread)
+  if (!conn || holding) {
+    if (holding && action.kind === 'attribution')
+      p.attribution = { blocks: action.blocks, key: JSON.stringify(action.blocks) }
     // Headless fires have no platform-send boundary, but their agent reply should
     // still be readable in the session transcript.
     if (action.kind === 'post') {
+      if (holding) state.heldPost = action.text
       await host.appendTranscript({
         channel: p.plan.transcriptChannel,
         thread: p.plan.statusThread,

@@ -61,6 +61,10 @@ export interface NormalizedMessage extends Omit<
   source: 'user' | 'cron' | 'agent' | 'hook' | 'system'
   /** CP-owned schedule run identity, retained with an interrupted inbox delivery. */
   cronRun?: { cronId: string; firedAt: string }
+  /** A schedule's or webhook's fire that posts its reply instead of an anchor, where the platform can hold a thread for it. */
+  replyAsPost?: boolean
+  /** The thread this fire holds: its first card or its answer opens it, or `quietText` when it has nothing to say. */
+  reservedThread?: { quietText: string }
   /** The CP-owned schedule whose fire started this turn in a room it made: it reads as that schedule's person, and reports no run. */
   roomOfCron?: string
   // S1a open reader (integration-plugin-architecture.md §6.2): the wire reads
