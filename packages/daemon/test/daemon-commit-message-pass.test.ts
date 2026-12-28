@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Daemon } from '../src/daemon.js'
 import { agentHostKey } from '../src/acp/host-key.js'
+import type { TextPasses } from '../src/daemon/text-pass.js'
 
 // The commit-message pass (webchat-side-panels.md §5.1) against a stub ACP host — the same seam the
 // dream tests use. What is asserted here is the SESSION LIFECYCLE, which is the part a real adapter
@@ -146,25 +147,25 @@ async function withDaemon(
     await daemon.stop().catch(() => {})
     // The pass's throwaway cwd lives under the OS temp dir for the agent's whole host lifetime (the
     // same shape distillation uses), so a test reclaims it rather than leaving one per run behind.
-    for (const dir of (daemon as never as { commitMessageDirs: Map<string, string> }).commitMessageDirs.values()) {
+    for (const dir of textPasses(daemon).dirs.values()) {
       rmSync(dir, { recursive: true, force: true })
     }
   }
 }
 
-function pass(daemon: Daemon, signal = new AbortController().signal) {
-  const inner = daemon as never as {
-    runCommitMessagePass(
-      id: string,
-      systemPrompt: string,
-      prompt: string,
-      signal: AbortSignal
-    ): Promise<{ output: string; stopReason: string }>
-  }
-  return inner.runCommitMessagePass(AGENT, 'SYSTEM-POLICY', 'DIFF-PROMPT', signal)
-}
+const textPasses = (daemon: Daemon) => (daemon as never as { textPasses: TextPasses }).textPasses
 
-describe('runCommitMessagePass — a fresh isolated session on the warm host', () => {
+const request = (signal = new AbortController().signal) => ({
+  purpose: 'commit-message',
+  agentId: AGENT,
+  systemPrompt: 'SYSTEM-POLICY',
+  prompt: 'DIFF-PROMPT',
+  signal
+})
+
+const pass = (daemon: Daemon, signal?: AbortSignal) => textPasses(daemon).run(request(signal))
+
+describe('a commit-message text pass: a fresh isolated session on the warm host', () => {
   it('discovers read-only modes from its new session on a cold utility host', async () => {
     await withDaemon({ modes: ['default', 'plan'], chunks: ['fix: cold host'] }, async (daemon, host) => {
       expect(host.permissionModeOptions()).toBeNull()
@@ -189,7 +190,7 @@ describe('runCommitMessagePass — a fresh isolated session on the warm host', (
       const [cwd, servers] = host.newSession.mock.calls[0]!
       expect(servers).toEqual([])
       expect(cwd).not.toBe(inner.agents.get(AGENT).workspace.path)
-      expect(cwd).toContain('agentconnect-commit-message-')
+      expect(cwd).toContain('agentconnect-text-pass-')
       expect(host.discardSession).toHaveBeenCalledWith('sess-1')
 
       // A second press gets a FRESH session (never a cached context) on the SAME warm host.
@@ -290,10 +291,7 @@ describe('runCommitMessagePass — a fresh isolated session on the warm host', (
       await expect(pass(daemon, canceled.signal)).rejects.toThrow('canceled before dispatch')
       expect(host.prompt).not.toHaveBeenCalled()
 
-      const inner = daemon as never as Record<string, any>
-      await expect(inner.runCommitMessagePass('ghost', 's', 'p', new AbortController().signal)).rejects.toThrow(
-        'unknown agent'
-      )
+      await expect(textPasses(daemon).run({ ...request(), agentId: 'ghost' })).rejects.toThrow('unknown agent')
     })
   })
 

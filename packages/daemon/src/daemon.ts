@@ -1652,6 +1652,7 @@ import { TurnOutputRegistry, type TurnAcknowledgement, type TurnAcknowledgementE
 import { boundedDiagnostic, formatErr, startFailureDetail } from './daemon/text.js'
 import { BackgroundExecs, noteOpenChange, noteOpenExec } from './daemon/background-execs.js'
 import { HostPasses } from './daemon/host-passes.js'
+import { TextPasses } from './daemon/text-pass.js'
 import { isBuiltinSystemToolCall, rememberToolCall, type ApprovalRequestParts } from './daemon/tool-classification.js'
 import { activityThreadOf, buildTurnPlan, type TurnPlan } from './daemon/turn-plan.js'
 import { turnEvaluationReporter, type TurnEvaluationReporter } from './daemon/turn-evaluation.js'
@@ -2169,10 +2170,6 @@ export class Daemon {
     for (const key of [...this.memoryExtractionTokens.keys()]) this.releaseMemoryExtractionToken(key)
   }
   private memoryExtractionDirs = new Map<string, string>()
-  /** Throwaway empty cwd per agent for the console's commit-message pass (never written to). */
-  private commitMessageDirs = new Map<string, string>()
-  /** The quarantine key of an agent's LAST commit-message pass, so presses don't accumulate one. */
-  private commitMessageTombstones = new Map<string, string>()
   /** Host instances that failed the trusted/read-only preflight; retry only after host replacement. */
   private memoryExtractionUnavailable = new WeakSet<AcpHost>()
   /** Lazily-built dream-job engine (docs/designs/memory-dreaming.md §4). */
@@ -3485,6 +3482,18 @@ export class Daemon {
   private readonly runtimeCommands = new RuntimeCommandsCache()
   // The ACP sessions this daemon opened for its own passes, whose advertisement describes a temp dir.
   private readonly internalPassSessions = new InternalPassSessions()
+  private readonly textPasses = new TextPasses({
+    agent: (agentId) => this.agents.get(agentId),
+    modelSessions: () => this.modelSessions,
+    ensureHost: (key) => this.ensureHostAsync(key),
+    internalPassSessions: this.internalPassSessions,
+    collectors: this.memoryExtractionCollectors,
+    quarantines: this.memoryExtractionQuarantines,
+    readOnlyPassMode: (runtime, modes) => this.readOnlyPassMode(runtime, modes),
+    rematerializeConfigFiles: (agentId) => this.rematerializeConfigFiles(agentId),
+    promptWithCancelBackstop: (...args) => this.promptWithCancelBackstop(...args),
+    debug: (message) => this.log.debug(message)
+  })
   // In-conversation command execution (commands/handlers.ts), behind the delegates below.
   private readonly commands: CommandHandlers
   // §7.3 force-cancel backstops, keyed by (agentId, acpSessionId); cleared at turn end.
@@ -17664,102 +17673,6 @@ export class Daemon {
         await this.modelSessions.release(modelSessionKey)
       }
     }
-  }
-
-  // Run a silent, read-only commit-message pass in a fresh session; credential exposure follows memory-dreaming.md §8.
-  private async runCommitMessagePass(
-    agentId: string,
-    systemPrompt: string,
-    prompt: string,
-    signal: AbortSignal
-  ): Promise<{ output: string; stopReason: string }> {
-    const agent = this.agents.get(agentId)
-    if (!agent) throw new Error(`unknown agent ${agentId}`)
-    if (signal.aborted) throw new Error('commit-message pass canceled before dispatch')
-    const modelSessionKey = this.modelSessions.enabled ? internalSessionKey.commit(agentId, randomUUID()) : undefined
-    const selected = modelSessionKey ? await this.modelSessions.ensure(agent, modelSessionKey) : undefined
-    const owner = selected?.hostKey ?? agentHostKey(agentId)
-    const host = selected?.host ?? (await this.ensureHostAsync(agentHostKey(agentId)))
-    try {
-      // Carry the policy as system context when supported, otherwise prepend it to the prompt.
-      const trusted = host.usesMetaSystemPrompt()
-      let cwd = this.commitMessageDirs.get(agentId)
-      if (!cwd) {
-        cwd = await mkdtemp(join(tmpdir(), 'agentconnect-commit-message-'))
-        this.commitMessageDirs.set(agentId, cwd)
-      }
-      const sessionId = trusted
-        ? await host.newSession(cwd, [], undefined, systemPrompt, [], undefined, CLAUDE_HEADLESS_DISALLOWED_TOOLS)
-        : await host.newSession(cwd, [], undefined, undefined, [], undefined, CLAUDE_HEADLESS_DISALLOWED_TOOLS)
-      const key = pendingTurnKey(owner, sessionId)
-      // Register before any await so early command advertisements stay internal.
-      this.internalPassSessions.add(internalPassSlot.commit(agentId, sessionId), key)
-      try {
-        // Even a cold utility host learns this session's modes before any untrusted diff is prompted.
-        const readOnlyMode = this.readOnlyPassMode(agent.runtime, host.permissionModeOptions(sessionId)?.modes ?? [])
-        if (!readOnlyMode) throw new Error('runtime lacks a verified read-only/plan mode')
-        if (!(await host.setSessionPermissionMode(sessionId, readOnlyMode))) {
-          throw new Error('runtime rejected the read-only/plan mode')
-        }
-        if (signal.aborted) throw new Error('commit-message pass canceled before dispatch')
-        const onAbort = () => void host.cancel(sessionId).catch(() => {})
-        if (signal.aborted) onAbort()
-        else signal.addEventListener('abort', onAbort, { once: true })
-        const chunks: string[] = []
-        this.memoryExtractionQuarantines.delete(key)
-        this.memoryExtractionCollectors.set(key, { chunks, builtinSystemToolCallIds: new Set() })
-        try {
-          // Keep the invariant every host.prompt in this file holds: config files exist for the turn.
-          this.rematerializeConfigFiles(agentId)
-          const text = trusted ? prompt : `${systemPrompt}\n\n${prompt}`
-          const result = await this.promptWithCancelBackstop(
-            host,
-            sessionId,
-            text,
-            signal,
-            (detached) => {
-              // Release the chunks but keep a key-only tombstone: a detached adapter can still emit.
-              this.memoryExtractionCollectors.delete(key)
-              this.retainCommitMessageTombstone(agentId, key)
-              void detached.catch(() => {})
-            },
-            'commit-message pass',
-            HEADLESS_PASS_LIMIT_MS
-          )
-          // Token counts only, never content: this pass owns no session row to bill, so the operator's
-          // only view of what a wand press cost is this line.
-          this.log.debug(
-            `commit-message: agent "${agentId}" answered (${result.stopReason}, ${result.usage?.totalTokens ?? 0} tokens)`
-          )
-          return { output: chunks.join(''), stopReason: String(result.stopReason) }
-        } finally {
-          signal.removeEventListener('abort', onAbort)
-          this.retainCommitMessageTombstone(agentId, key)
-          this.memoryExtractionCollectors.delete(key)
-        }
-      } finally {
-        host.discardSession(sessionId)
-        this.internalPassSessions.delete(key)
-        if (modelSessionKey) {
-          await this.modelSessions.release(modelSessionKey)
-          this.memoryExtractionQuarantines.delete(key)
-          if (this.commitMessageTombstones.get(agentId) === key) this.commitMessageTombstones.delete(agentId)
-        }
-      }
-    } catch (error) {
-      if (modelSessionKey) await this.modelSessions.release(modelSessionKey)
-      throw error
-    }
-  }
-
-  /** Keep the terminal fence for THIS pass and drop the one before it. Every press opens a fresh ACP
-   *  session, so without the replacement a long-lived warm host would accumulate one tombstone per
-   *  press until it stopped — and the previous session's stragglers have long since arrived. */
-  private retainCommitMessageTombstone(agentId: string, key: string): void {
-    const prior = this.commitMessageTombstones.get(agentId)
-    if (prior && prior !== key) this.memoryExtractionQuarantines.delete(prior)
-    this.commitMessageTombstones.set(agentId, key)
-    this.memoryExtractionQuarantines.set(key, agentId)
   }
 
   /** Land bytes in one session's `uploads/` through the filesystem that holds it; the pod or executor channel is the containment there, a descriptor descent here. */
@@ -37490,7 +37403,9 @@ export class Daemon {
       withWorkspaceIndexWrite: <T>(agentId: string, write: () => Promise<T>): Promise<T> =>
         this.withWorkspaceIndexWrite(agentId, write),
       runCommitMessagePass: (agentId, systemPrompt, prompt, signal) =>
-        this.onAgentHost(agentId, () => this.runCommitMessagePass(agentId, systemPrompt, prompt, signal))
+        this.onAgentHost(agentId, () =>
+          this.textPasses.run({ purpose: 'commit-message', agentId, systemPrompt, prompt, signal })
+        )
     }
   }
 

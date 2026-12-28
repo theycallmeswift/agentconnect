@@ -192,7 +192,7 @@ export interface WorkspaceGit {
 }
 
 /** One bounded, transcript-free model turn on the agent's OWN runtime, returning the answer text.
- *  Implemented by `Daemon.runCommitMessagePass` — this seam exists so the git side stays testable
+ *  Implemented by `TextPasses.run` — this seam exists so the git side stays testable
  *  without an ACP adapter, and so the CP-never-calls-a-model rule has exactly one place to hold.
  *  Everything about it is the daemon's business: which host, a fresh session discarded after, the
  *  read-only gate, and honouring `signal` on the runtime's cancel path. */
