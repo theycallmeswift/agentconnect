@@ -102,7 +102,6 @@ import {
   type ApprovalChoice,
   type PickedChoice
 } from './approval-choices.js'
-import { slackThreadUrl } from '../platforms/slack/permalink.js'
 import { slackAgentIdentityOptions } from '../platforms/slack/turn-output.js'
 import { turnChromeFor, type NoticeMarkup } from '../platforms/turn-chrome.js'
 import { monotonicTs } from '../store/monotonic-ts.js'
@@ -1729,7 +1728,7 @@ export class PermissionCoordinator {
     const fromSlack = p.plan.platform === 'slack' && !subsession
     const sourceUrl =
       fromSlack && p.conn instanceof SlackConnection
-        ? slackThreadUrl(p.conn.workspaceUrl, p.plan.channel, p.plan.thread ?? p.plan.statusThread)
+        ? p.conn.threadUrl(p.plan.channel, p.plan.thread ?? p.plan.statusThread)
         : undefined
     // Quote the triggering message only for its own author (§5.2): routing proves canEdit, not that the recipient may read the source.
     const sourceText =
