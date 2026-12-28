@@ -1658,6 +1658,7 @@ import { BackgroundExecs, noteOpenChange, noteOpenExec } from './daemon/backgrou
 import { HostPasses } from './daemon/host-passes.js'
 import { TextPasses } from './daemon/text-pass.js'
 import { openThreadWithFailure, openThreadWithOutcome, reserveReplyThread } from './daemon/reply-as-post.js'
+import { TextPassOutput } from './daemon/text-pass-output.js'
 import { isBuiltinSystemToolCall, rememberToolCall, type ApprovalRequestParts } from './daemon/tool-classification.js'
 import { activityThreadOf, buildTurnPlan, type TurnPlan } from './daemon/turn-plan.js'
 import { turnEvaluationReporter, type TurnEvaluationReporter } from './daemon/turn-evaluation.js'
@@ -3499,12 +3500,17 @@ export class Daemon {
     agent: (agentId) => this.agents.get(agentId),
     modelSessions: () => this.modelSessions,
     ensureHost: (key) => this.ensureHostAsync(key),
-    internalPassSessions: this.internalPassSessions,
-    collectors: this.memoryExtractionCollectors,
-    quarantines: this.memoryExtractionQuarantines,
-    readOnlyPassMode: (runtime, modes) => this.readOnlyPassMode(runtime, modes),
-    rematerializeConfigFiles: (agentId) => this.rematerializeConfigFiles(agentId),
-    promptWithCancelBackstop: (...args) => this.promptWithCancelBackstop(...args),
+    internalSessions: this.internalPassSessions,
+    output: new TextPassOutput(this.memoryExtractionCollectors, this.memoryExtractionQuarantines),
+    readOnlyMode: (runtime, modes) => this.readOnlyPassMode(runtime, modes),
+    writeConfigFiles: (agentId) => this.rematerializeConfigFiles(agentId),
+    prompt: ({ host, sessionId, text, signal, label, onDetached }) => {
+      const detach = (prompt: ReturnType<AcpHost['prompt']>) => {
+        onDetached()
+        void prompt.catch(() => {})
+      }
+      return this.promptWithCancelBackstop(host, sessionId, text, signal, detach, label, HEADLESS_PASS_LIMIT_MS)
+    },
     debug: (message) => this.log.debug(message)
   })
   // In-conversation command execution (commands/handlers.ts), behind the delegates below.
