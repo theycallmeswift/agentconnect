@@ -4351,6 +4351,8 @@ export interface UpsertHookInput {
   enabled?: boolean
   /** Webhook kind: owner-authored instructions; null clears, absent preserves the stored value. */
   instructions?: string | null
+  /** Webhook kind: post each targeted run's reply instead of an anchor; omitted keeps the stored value. */
+  replyAsPost?: boolean
   /** REQUIRED for kind=gitlab and kind=gitea: the instance `repoId` names, joining
    *  the host's axis fence inside the insert transaction. Omitting it on such a hook
    *  is refused, because a disabled hook takes no binding lease of any kind. */
@@ -4398,6 +4400,7 @@ export interface HookRecord {
   sessionMode: HookSessionMode
   urlToken: string | null // webhook kind only; capability URL — surfaced to canEdit only
   instructions?: string | null // webhook kind only; put ahead of each fenced delivery payload
+  replyAsPost?: boolean // webhook kind only; a targeted delivery posts the run's reply instead of an anchor
   /** Whether a signing secret exists (the secret itself NEVER rides a record). */
   hmacConfigured: boolean
   // ── kind=github (P2) ──

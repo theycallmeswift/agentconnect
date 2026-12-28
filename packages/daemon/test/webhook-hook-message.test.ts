@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import type { RdMsgHook } from '@agentconnect.md/protocol'
 import {
+  buildHookMessage,
   buildHookText,
   hookAnchorText,
   UNTRUSTED_CONTENT_END,
@@ -61,5 +62,13 @@ describe('generic webhook turn text', () => {
     const msg = fire(JSON.stringify({ message: 'payload text' }), { instructions: 'Triage this alert.\nThen page.' })
     expect(hookAnchorText(msg)).toBe('🪝 Triage this alert.')
     expect(hookAnchorText(fire(JSON.stringify({ message: 'payload text' })))).toBe('🪝 payload text')
+  })
+
+  it('marks a targeted fire that posts only its reply, and never a headless one', () => {
+    const target = { platform: 'slack' as const, channel: 'C123' }
+    const targeted = buildHookMessage(fire('{}', { target, replyAsPost: true }), 't1')
+    expect(targeted.replyAsPost).toBe(true)
+    expect(buildHookMessage(fire('{}', { target }), 't1')).not.toHaveProperty('replyAsPost')
+    expect(buildHookMessage(fire('{}', { replyAsPost: true }), 't1')).not.toHaveProperty('replyAsPost')
   })
 })

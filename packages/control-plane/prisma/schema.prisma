@@ -2737,6 +2737,7 @@ model HookDef {
   // ── kind=webhook ──
   urlToken                           String?           @unique // ≥128-bit random ingress routing key (capability URL; canEdit-visible)
   instructions                       String?           @db.Text // owner-authored; when set, the delivery payload is fenced data, not the instruction
+  replyAsPost                        Boolean           @default(false) // a targeted delivery posts the run's reply instead of an anchor
   // hmacSecret lives in HookSecret — never on this row (accidental-serialization guard)
   // ── kind=github (P2) ──
   repoId                             BigInt? // GitHub numeric repo id — the match key (rename-proof); null on an installation row
