@@ -38,6 +38,7 @@ function row(input: UpsertCronInput): CronRecord {
     trigger: input.trigger,
     enabled: input.enabled ?? true,
     until: input.until ?? null,
+    replyAsPost: input.replyAsPost ?? false,
     lastRunAt: null,
     createdBy: null,
     createdByUserId: null,

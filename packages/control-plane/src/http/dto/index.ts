@@ -3692,6 +3692,8 @@ export const UpsertCronBody = z.object({
   enabled: z.boolean().default(true),
   // The schedule's end: its last run is the last one at or before this, after which it stays, ended. Null clears it; omitted keeps the one it has.
   until: z.string().datetime({ offset: true }).nullable().optional(),
+  // Post each targeted run's reply instead of an anchor; omitted keeps the current setting.
+  replyAsPost: z.boolean().optional(),
   // Initial visibility — honored only on CREATE (a fresh cron id); on an EDIT it is
   // ignored (sharing changes go through PUT /crons/:id/sharing). `sharedWith` is
   // intersected with current org members in the route.
@@ -3712,6 +3714,7 @@ export const CronDto = z.object({
   trigger: z.string(),
   enabled: z.boolean(),
   until: z.string().nullable(), // its last run is the last one at or before this; after it the cron stays, ended. Null ⇒ no end
+  replyAsPost: z.boolean(), // a targeted fire posts the run's reply instead of an anchor
   lastRunAt: z.string().nullable(),
   createdBy: z.string().nullable(), // creator's userId (web resolves to a name / "You"); null for CLI/legacy
   createdAt: z.string(),

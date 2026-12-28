@@ -109,7 +109,8 @@ export function buildSyntheticMessage(
     mentionedBots: [],
     isDm: false,
     trigger: 'cron',
-    ...(cron.target ? {} : { headless: true, syntheticChannel: true })
+    ...(cron.target ? {} : { headless: true, syntheticChannel: true }),
+    ...(cron.target && cron.replyAsPost ? { replyAsPost: true } : {})
   }
   return { agentId, msg }
 }

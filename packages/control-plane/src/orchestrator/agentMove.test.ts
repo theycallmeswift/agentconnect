@@ -177,6 +177,7 @@ const cron = {
   trigger: 'daily',
   enabled: true,
   until: null,
+  replyAsPost: false,
   lastRunAt: null,
   createdBy: null,
   createdByUserId: null,

@@ -140,6 +140,8 @@ export const CronDefSchema = z.object({
   enabled: z.boolean().default(true),
   // The schedule's end: its last run is the last one at or before this instant; absent ⇒ it has no end.
   until: z.string().datetime().optional(),
+  // A targeted fire posts the run's reply instead of an anchor.
+  replyAsPost: z.boolean().optional(),
   origin: z.literal('cp').optional()
 })
 export type CronDef = z.infer<typeof CronDefSchema>
