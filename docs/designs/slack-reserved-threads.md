@@ -40,3 +40,18 @@ The local store keeps each reservation, and then its root, in `slack_reserved_th
 and bot. A connection loads them when it opens, so a reply still finds its session, and a run that
 had not posted yet still opens its thread. A failed save is logged and costs only that link after a
 restart. Retention keeps a row for as long as its session exists.
+
+## 5. What opens a run's thread
+
+A schedule or webhook fire marked `replyAsPost` reserves its thread instead of posting an anchor. The
+first thing the run has to show becomes the root:
+
+| Run                            | Root post                                                      |
+| ------------------------------ | -------------------------------------------------------------- |
+| Answers                        | The answer                                                     |
+| Needs a person first           | The approval card, with the answer under it                    |
+| Fails                          | The error                                                      |
+| Has nothing to say             | The first line of its usual anchor, then `: nothing to report` |
+| Is cancelled before it answers | None                                                           |
+
+Where a thread cannot be reserved, the fire posts its anchor as usual.
