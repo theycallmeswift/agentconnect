@@ -39,9 +39,10 @@ import type { Agent, Integration } from '../agents/agent-schema.js'
 import { integrationCore, platformIntegrationConfig } from '../platforms/integration-config.js'
 import { DM_WELCOME_TEXT, dmWelcomeAllowed } from '../platforms/welcome.js'
 import { normalizeSlackEvent, toAttachment, type SlackFile, type SlackMessageEvent } from './normalize.js'
-import { ReservedThreads } from './reserved-threads.js'
+import { ReservedThreads, type ReservedThread } from './reserved-threads.js'
 import { ChannelInfoCache } from './channel-info-cache.js'
 import type { SlackChannelInfos } from '../store/slack-channel-infos.js'
+import type { SlackReservedThreads } from '../store/slack-reserved-threads.js'
 import { SLACK_LIFECYCLE_EVENTS, slackLifecycleRevocation } from './lifecycle.js'
 import type { CredentialRevocation } from '../platforms/credential-revocation.js'
 import type { Attachment, NormalizedMessage } from '../messages/normalized.js'
@@ -474,6 +475,8 @@ export interface SlackDeps {
   now?: () => number
   /** conversations.info answers shared with every member serving this bot (store/slack-channel-infos.ts); absent ⇒ this process only. */
   channelInfos?: Pick<SlackChannelInfos, 'get' | 'put'>
+  /** Where reserved threads outlive this connection (store/slack-reserved-threads.ts); absent ⇒ this connection only. */
+  reservedThreads?: Pick<SlackReservedThreads, 'list' | 'put'>
   onMessage: (msg: NormalizedMessage) => void
   onAppHomeOpened?: (channel: string) => Promise<void>
   /** Fired when a user starts a new Assistant thread ("new chat") in a DM — a fresh session where the DM appends. */
@@ -1232,7 +1235,7 @@ export class SlackConnection implements PlatformConnection {
   /** Last title written per `channel:thread` — every turn re-pushes the stored title, so
    *  unchanged repeats must not spend an API call. Grows like sessionLifecycle: unevicted. */
   private lastTitles = new Map<string, string>()
-  /** Set by the first reserved thread, so a connection with none keeps its plain client. */
+  /** Set by the first reserved thread, saved or new, so a connection with none keeps its plain client. */
   private reservedThreads?: ReservedThreads
   /** One conversations.info answer per channel for a minute, shared by every reader of it (slack/channel-info-cache.ts). */
   private readonly channelInfos = new ChannelInfoCache<SlackConversationInfo>(
@@ -1367,12 +1370,37 @@ export class SlackConnection implements PlatformConnection {
     // The run posts much later, when a refusal would lose its answer.
     if (info?.is_channel && !info.is_private && info.is_member === false) await this.joinChannel(channel)
 
-    if (!this.reservedThreads) {
-      this.reservedThreads = new ReservedThreads()
-      this.app.client = this.reservedThreads.wrap(this.app.client)
-    }
+    const threads = this.reservedThreads ?? this.trackReservedThreads()
 
-    return this.reservedThreads.reserve(channel, this.deps.now?.() ?? Date.now())
+    return await threads.reserve(channel, this.deps.now?.() ?? Date.now())
+  }
+
+  /** Send every later call through the reserved threads, starting from the saved ones. */
+  private trackReservedThreads(saved: readonly ReservedThread[] = []): ReservedThreads {
+    const threads = new ReservedThreads((reserved) => this.saveReservedThread(reserved), saved)
+    this.reservedThreads = threads
+    this.app.client = threads.wrap(this.app.client)
+
+    return threads
+  }
+
+  /** A failed save only costs the link after a restart, so it never fails the run. */
+  private async saveReservedThread(reserved: ReservedThread): Promise<void> {
+    try {
+      await this.deps.reservedThreads?.put(this.teamId, this.botUserId, reserved, this.deps.now?.() ?? Date.now())
+    } catch (err) {
+      this.deps.log?.warn(`slack: could not save the thread reserved in ${reserved.channel}: ${(err as Error).message}`)
+    }
+  }
+
+  /** Pick up the threads this bot reserved before this connection opened. */
+  private async restoreReservedThreads(): Promise<void> {
+    try {
+      const saved = (await this.deps.reservedThreads?.list(this.teamId, this.botUserId)) ?? []
+      if (saved.length > 0) this.trackReservedThreads(saved)
+    } catch (err) {
+      this.deps.log?.warn(`slack: could not read the reserved threads: ${(err as Error).message}`)
+    }
   }
 
   /** Whether a reserved thread still has no root post. */
@@ -1614,6 +1642,7 @@ export class SlackConnection implements PlatformConnection {
     this.teamId = auth.team_id && /^T[A-Z0-9]+$/.test(auth.team_id) ? auth.team_id : ''
     this.enterpriseId = auth.enterprise_id ?? ''
     log?.debug(`slack: auth.test ok → bot user ${this.botUserId} (bot_id ${this.botId || 'n/a'})`)
+    await this.restoreReservedThreads()
     // Send-only (shared bot): no Socket Mode socket, no event/action handlers, no
     // app.start(). Identity is resolved above (for mention rendering / echo id); the
     // relay owns inbound. Return before any handler registration.

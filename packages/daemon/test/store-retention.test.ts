@@ -183,6 +183,7 @@ async function seedEveryTable(s: LocalStore, agentId: string, tag: string, at: n
   )
   // Drive the real lifecycle to a terminal record: an envelope-less claim expires transcript-only.
   expect((await s.expireActivations(at)).transcriptOnly.map((row) => row.activationKey)).toContain(`act-${tag}`)
+  await s.slackReservedThreads.put('T1', 'U1', { channel: 'C1', thread: `reserved-${tag}` }, at)
   await s.recordRuntimeCatalogMeta({ runtimeId: `runtime-${tag}`, fingerprint: 'fp', source: 'acp', observedAt: at })
   await s.upsertRuntimeModelCap({
     runtimeId: `runtime-${tag}`,
@@ -310,12 +311,13 @@ describe('store retention rule table', () => {
       'webchat-grant': 1,
       'memory-capture': 1,
       activation: 1,
+      'slack-reserved-thread': 1,
       'session-purge': 0,
       'catalog-meta': 0,
       'catalog-models': 0
     })
-    expect(summary).toMatchObject({ horizon: 8, agentGone: 0, deleted: 8, failed: 0 })
-    expect(logs.at(-1)).toContain('collected=8 deleted=8')
+    expect(summary).toMatchObject({ horizon: 9, agentGone: 0, deleted: 9, failed: 0 })
+    expect(logs.at(-1)).toContain('collected=9 deleted=9')
     expect(await remaining(s, 'hook-report')).toBe(0)
     expect(await remaining(s, 'session-purge')).toBe(1)
 
@@ -324,6 +326,22 @@ describe('store retention rule table', () => {
     expect(late!.byRule).toMatchObject({ 'session-purge': 1, 'catalog-meta': 1, 'catalog-models': 1 })
     expect(await remaining(s, 'session-purge')).toBe(0)
     expect(await remaining(s, 'catalog-meta')).toBe(0)
+    await s.close()
+  })
+
+  it('keeps a Slack post’s link for as long as its session exists', async () => {
+    const s = await solo()
+    const session = { agentId: LIVE, platform: 'slack', channel: 'C1', acpSessionId: 'acp-1', state: 'idle' } as const
+    await s.upsertSession({ ...session, key: 'kept', thread: 'kept', lastDeliveredTs: null, updatedAt: AT })
+    for (const thread of ['kept', 'orphaned']) {
+      await s.slackReservedThreads.put('T1', 'U1', { channel: 'C1', thread, root: `root-${thread}` }, AT)
+    }
+
+    await sweeper(s, AT + 365 * DAY, { rules: [rule('slack-reserved-thread')] }).instance.sweep()
+
+    expect(await s.slackReservedThreads.list('T1', 'U1')).toEqual([
+      { channel: 'C1', thread: 'kept', root: 'root-kept' }
+    ])
     await s.close()
   })
 
@@ -509,7 +527,7 @@ describe('store retention rule table', () => {
     expect(fresh).toMatchObject({ agentGone: 0, collected: 0 })
 
     const aged = await sweeper(s, AT + DEFAULT_STORE_HORIZON_MS).instance.sweep()
-    expect(aged).toMatchObject({ agentGone: 0, horizon: 8, deleted: 8 })
+    expect(aged).toMatchObject({ agentGone: 0, horizon: 9, deleted: 9 })
     await s.close()
   })
 
@@ -611,7 +629,7 @@ describe('store retention rule table', () => {
     const { instance } = sweeper(s, AT + 30 * DAY)
     const summary = await instance.sweepAgeOnly()
 
-    expect(summary).toMatchObject({ agentGone: 0, horizon: 11, deleted: 11, failed: 0 })
+    expect(summary).toMatchObject({ agentGone: 0, horizon: 12, deleted: 12, failed: 0 })
     expect(await remaining(s, 'catalog-meta')).toBe(0)
     await s.close()
   })

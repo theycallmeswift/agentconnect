@@ -24,12 +24,22 @@ export class ReservedThreads {
   /** `channel:root post` to the stand-in. */
   private readonly standIns = new Map<string, string>()
 
+  /** `save` keeps a reservation, then its root, for the next connection, which starts from them as `saved`. */
+  constructor(
+    private readonly save: (reserved: ReservedThread) => Promise<void>,
+    saved: readonly ReservedThread[] = []
+  ) {
+    for (const reserved of saved) this.remember(reserved)
+  }
+
   /** Reserve a thread in `channel`; its stand-in is shaped like a Slack ts because transcripts order by it. */
-  reserve(channel: string, nowMs: number): string {
+  async reserve(channel: string, nowMs: number): Promise<string> {
     const standIn = `${Math.floor(nowMs / 1000)}.${String(randomInt(1_000_000)).padStart(6, '0')}`
     if (this.roots.has(`${channel}:${standIn}`)) return this.reserve(channel, nowMs)
 
-    this.remember({ channel, thread: standIn })
+    const reserved = { channel, thread: standIn }
+    this.remember(reserved)
+    await this.save(reserved)
 
     return standIn
   }
@@ -99,7 +109,11 @@ export class ReservedThreads {
   /** Bind the stand-in to the post in flight once Slack answers with its ts. */
   private async postRoot<T extends { ts?: string }>(channel: string, thread: string, post: Promise<T>): Promise<T> {
     const result = await post
-    if (result?.ts) this.remember({ channel, thread, root: result.ts })
+    if (result?.ts) {
+      const opened = { channel, thread, root: result.ts }
+      this.remember(opened)
+      await this.save(opened)
+    }
 
     return result
   }

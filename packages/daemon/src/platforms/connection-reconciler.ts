@@ -800,9 +800,19 @@ export class ConnectionReconciler {
     }
   }
 
+  /** The store's reserved threads, read when used for the same reason. */
+  private reservedThreads(): NonNullable<SlackDeps['reservedThreads']> {
+    return {
+      list: async (teamId, botUserId) => await this.host.store().slackReservedThreads.list(teamId, botUserId),
+      put: async (teamId, botUserId, reserved, now) =>
+        await this.host.store().slackReservedThreads.put(teamId, botUserId, reserved, now)
+    }
+  }
+
   /** The deps every Slack SOCKET shares; `conn` is a thunk so each callback reads the connection it was built for, and `group` is the roster it opens with. */
   private slackSocketDeps(conn: () => SlackConnection, group: ConsolidatedGroup): Omit<SlackDeps, 'group'> {
     return {
+      reservedThreads: this.reservedThreads(),
       newTraceId: () => randomUUID(),
       appHomeContext: () => {
         const ids = this.host.srcIntegrationIds(conn())
@@ -1222,6 +1232,7 @@ export class ConnectionReconciler {
             group,
             now: () => this.host.clock().now(),
             channelInfos: this.sharedChannelInfos(),
+            reservedThreads: this.reservedThreads(),
             sendOnly: true,
             newTraceId: () => randomUUID(),
             onMessage: () => {}, // never called (relay owns inbound)
