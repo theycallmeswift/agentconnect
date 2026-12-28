@@ -51,6 +51,7 @@ the picture it draws.
 - [mobile-pr-panel.md](designs/mobile-pr-panel.md) — Pull requests in the mobile app: the session's PR view (checks, reviews, unresolved threads) in the phone workspace sheet and the Mac side panel, Auto-fix and Create PR as idle-only turns, confirmed Merge and Merge-when-ready, and who may merge.
 - **(draft)** [mobile-computer-viewer.md](designs/mobile-computer-viewer.md) — Watching an agent's Computer from the mobile app, view only: the viewer route admits an app device grant for `mode=view`, screenshots and a read-only Browser view first, `flutter_webrtc` video second, low-rate screenshots on cellular.
 - [slack-streaming-turn-output.md](designs/slack-streaming-turn-output.md) — Streaming a Slack turn's tool-call chrome over one native card stream.
+- [slack-reserved-threads.md](designs/slack-reserved-threads.md) — Slack threads a session holds before their root message is posted.
 - **(draft)** [slack-code-channels.md](designs/slack-code-channels.md) — Slack Code code channels: what is buildable now on generally available primitives, and what waits on the partner-only API.
 - [feishu-integration.md](designs/feishu-integration.md) — The Lark / Feishu integration, international and CN variants.
 - [qq-integration.md](designs/qq-integration.md) — Official QQ bot integration, attachment support, the shared group-context dependency, and why QQ has no approval card.
