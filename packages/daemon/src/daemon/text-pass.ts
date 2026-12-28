@@ -1,4 +1,3 @@
-// A model call of the daemon's own that answers with text: silent, read-only, and in a fresh session on the agent's runtime.
 import { randomUUID } from 'node:crypto'
 import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -9,32 +8,8 @@ import type { LoadedAgent } from '../agents/load-agents.js'
 import { internalSessionKey, type ModelSessionHostPool } from '../key-server/session-hosts.js'
 import { CLAUDE_HEADLESS_DISALLOWED_TOOLS } from '../runtime-defs/claude-runtime.js'
 import { internalPassSlot, type InternalPassSessions } from '../runtimes/runtime-commands.js'
-import { HEADLESS_PASS_LIMIT_MS } from './constants.js'
-import { pendingTurnKey, type MemoryExtractionCollector } from './turn-types.js'
-
-/** What a pass needs from the daemon that runs it. */
-export interface TextPassHost {
-  agent(agentId: string): LoadedAgent | undefined
-  modelSessions(): ModelSessionHostPool
-  ensureHost(key: HostKey): Promise<AcpHost>
-  internalPassSessions: InternalPassSessions
-  /** Where the update stream delivers a running pass's text. */
-  collectors: Map<string, MemoryExtractionCollector>
-  /** Finished passes whose late updates are dropped. */
-  quarantines: Map<string, string>
-  readOnlyPassMode(runtime: string, modes: string[]): string | undefined
-  rematerializeConfigFiles(agentId: string): void
-  promptWithCancelBackstop(
-    host: AcpHost,
-    sessionId: string,
-    text: string,
-    signal: AbortSignal,
-    onDetached: (prompt: ReturnType<AcpHost['prompt']>) => void,
-    label: string,
-    limitMs: number
-  ): ReturnType<AcpHost['prompt']>
-  debug(message: string): void
-}
+import type { PassSession, TextPassOutput } from './text-pass-output.js'
+import { pendingTurnKey } from './turn-types.js'
 
 export interface TextPassRequest {
   /** Names the pass in logs and errors. */
@@ -45,108 +20,161 @@ export interface TextPassRequest {
   signal: AbortSignal
 }
 
-export class TextPasses {
-  /** Throwaway empty cwd per agent, never written to. */
-  readonly dirs = new Map<string, string>()
-  /** The quarantine key of each agent's last pass. */
-  private readonly tombstones = new Map<string, string>()
+export interface TextPassResult {
+  output: string
+  stopReason: string
+}
 
-  constructor(private readonly host: TextPassHost) {}
+/** One prompt to a pass's session. */
+export interface PassPrompt {
+  host: AcpHost
+  sessionId: string
+  text: string
+  signal: AbortSignal
+  /** Names the pass in errors. */
+  label: string
+  /** Called when a runtime ignores its cancel and the pass stops waiting for it. */
+  onDetached: () => void
+}
+
+/** What a pass needs from the daemon that runs it. */
+export interface TextPassDaemon {
+  agent(agentId: string): LoadedAgent | undefined
+  modelSessions(): Pick<ModelSessionHostPool, 'enabled' | 'ensure' | 'release'>
+  ensureHost(key: HostKey): Promise<AcpHost>
+  internalSessions: InternalPassSessions
+  output: TextPassOutput
+  readOnlyMode(runtime: string, modes: string[]): string | undefined
+  /** Write the config files that every prompt needs. */
+  writeConfigFiles(agentId: string): void
+  prompt(request: PassPrompt): ReturnType<AcpHost['prompt']>
+  debug(message: string): void
+}
+
+/** The runtime a pass runs on. */
+interface PassHost {
+  host: AcpHost
+  hostKey: HostKey
+  release(): Promise<void>
+}
+
+/**
+ * The daemon's own model calls that answer with text, such as drafting a commit message. Each runs
+ * read-only in a fresh session on the agent's runtime, and never reaches a transcript.
+ */
+export class TextPasses {
+  /** An empty working directory per agent, so a pass never loads the workspace's instructions. */
+  readonly dirs = new Map<string, string>()
+
+  constructor(private readonly daemon: TextPassDaemon) {}
 
   /** Run one pass; credential exposure follows memory-dreaming.md §8. */
-  async run(request: TextPassRequest): Promise<{ output: string; stopReason: string }> {
-    const { purpose, agentId, signal } = request
-    const agent = this.host.agent(agentId)
-    if (!agent) throw new Error(`unknown agent ${agentId}`)
-    if (signal.aborted) throw new Error(`${purpose} pass canceled before dispatch`)
+  async run(request: TextPassRequest): Promise<TextPassResult> {
+    const agent = this.daemon.agent(request.agentId)
+    if (!agent) throw new Error(`unknown agent ${request.agentId}`)
+    throwIfCanceled(request)
 
-    const modelSessions = this.host.modelSessions()
-    const modelSessionKey = modelSessions.enabled ? internalSessionKey.commit(agentId, randomUUID()) : undefined
-    const selected = modelSessionKey ? await modelSessions.ensure(agent, modelSessionKey) : undefined
-    const owner = selected?.hostKey ?? agentHostKey(agentId)
-    const acpHost = selected?.host ?? (await this.host.ensureHost(agentHostKey(agentId)))
-    const release = modelSessionKey ? () => modelSessions.release(modelSessionKey) : undefined
+    const passHost = await this.acquireHost(agent, request.agentId)
     try {
-      return await this.runOnHost(request, agent, owner, acpHost, release)
-    } catch (error) {
-      await release?.()
-      throw error
+      return await this.runInSession(passHost, agent, request)
+    } finally {
+      await passHost.release()
     }
   }
 
-  private async runOnHost(
-    { purpose, agentId, systemPrompt, prompt, signal }: TextPassRequest,
+  /** The agent's warm host, or one started for this pass alone when model sessions are on. */
+  private async acquireHost(agent: LoadedAgent, agentId: string): Promise<PassHost> {
+    const modelSessions = this.daemon.modelSessions()
+    if (!modelSessions.enabled) {
+      const hostKey = agentHostKey(agentId)
+      return { host: await this.daemon.ensureHost(hostKey), hostKey, release: async () => {} }
+    }
+
+    const modelSessionKey = internalSessionKey.commit(agentId, randomUUID())
+    const { host, hostKey } = await modelSessions.ensure(agent, modelSessionKey)
+
+    return {
+      host,
+      hostKey,
+      release: async () => {
+        await modelSessions.release(modelSessionKey)
+        this.daemon.output.forgetHost(hostKey)
+      }
+    }
+  }
+
+  private async runInSession(
+    { host, hostKey }: PassHost,
     agent: LoadedAgent,
-    owner: HostKey,
-    acpHost: AcpHost,
-    /** Stops a host started for this pass alone. */
-    release?: () => Promise<void>
-  ): Promise<{ output: string; stopReason: string }> {
-    // Carry the policy as system context when supported, otherwise prepend it to the prompt.
-    const trusted = acpHost.usesMetaSystemPrompt()
-    const sessionId = await acpHost.newSession(
+    request: TextPassRequest
+  ): Promise<TextPassResult> {
+    const { agentId } = request
+    const sessionId = await this.openSession(host, request)
+    const sessionKey = pendingTurnKey(hostKey, sessionId)
+    // Register before the next await, or the runtime's first command list is taken for the agent's own.
+    this.daemon.internalSessions.add(internalPassSlot.commit(agentId, sessionId), sessionKey)
+
+    try {
+      await this.makeReadOnly(host, sessionId, agent.runtime)
+      throwIfCanceled(request)
+
+      return await this.ask(host, { agentId, hostKey, sessionId }, request)
+    } finally {
+      host.discardSession(sessionId)
+      this.daemon.internalSessions.delete(sessionKey)
+    }
+  }
+
+  private async openSession(host: AcpHost, { agentId, systemPrompt }: TextPassRequest): Promise<string> {
+    return host.newSession(
       await this.dirFor(agentId),
-      [],
-      undefined,
-      trusted ? systemPrompt : undefined,
-      [],
-      undefined,
+      [], // no MCP servers
+      undefined, // the agent's own effort
+      host.usesMetaSystemPrompt() ? systemPrompt : undefined,
+      [], // no other directories
+      undefined, // nobody to announce it to
       CLAUDE_HEADLESS_DISALLOWED_TOOLS
     )
-    const key = pendingTurnKey(owner, sessionId)
-    // Register before any await so early command advertisements stay internal.
-    this.host.internalPassSessions.add(internalPassSlot.commit(agentId, sessionId), key)
-    const onAbort = () => void acpHost.cancel(sessionId).catch(() => {})
-    try {
-      // Even a cold utility host learns this session's modes before any untrusted text is prompted.
-      const modes = acpHost.permissionModeOptions(sessionId)?.modes ?? []
-      const readOnlyMode = this.host.readOnlyPassMode(agent.runtime, modes)
-      if (!readOnlyMode) throw new Error('runtime lacks a verified read-only/plan mode')
-      if (!(await acpHost.setSessionPermissionMode(sessionId, readOnlyMode))) {
-        throw new Error('runtime rejected the read-only/plan mode')
-      }
-      if (signal.aborted) throw new Error(`${purpose} pass canceled before dispatch`)
+  }
 
-      signal.addEventListener('abort', onAbort, { once: true })
-      const chunks: string[] = []
-      this.host.quarantines.delete(key)
-      this.host.collectors.set(key, { chunks, builtinSystemToolCallIds: new Set() })
-      try {
-        // Every prompt needs the agent's config files to exist for its turn.
-        this.host.rematerializeConfigFiles(agentId)
-        const result = await this.host.promptWithCancelBackstop(
-          acpHost,
-          sessionId,
-          trusted ? prompt : `${systemPrompt}\n\n${prompt}`,
-          signal,
-          (detached) => {
-            // Release the chunks but keep a key-only tombstone: a detached adapter can still emit.
-            this.host.collectors.delete(key)
-            this.retainTombstone(agentId, key)
-            void detached.catch(() => {})
-          },
-          `${purpose} pass`,
-          HEADLESS_PASS_LIMIT_MS
-        )
-        // Token counts only, never content: a pass has no session row, so this line is its only record of cost.
-        this.host.debug(
-          `${purpose}: agent "${agentId}" answered (${result.stopReason}, ${result.usage?.totalTokens ?? 0} tokens)`
-        )
-        return { output: chunks.join(''), stopReason: String(result.stopReason) }
-      } finally {
-        signal.removeEventListener('abort', onAbort)
-        this.retainTombstone(agentId, key)
-        this.host.collectors.delete(key)
-      }
+  /** Switch the session to a mode that cannot change anything, or throw before any prompt is sent. */
+  private async makeReadOnly(host: AcpHost, sessionId: string, runtime: string): Promise<void> {
+    // Read the modes from this session: a host that has just started knows no others.
+    const modes = host.permissionModeOptions(sessionId)?.modes ?? []
+    const mode = this.daemon.readOnlyMode(runtime, modes)
+    if (!mode) throw new Error('runtime lacks a verified read-only/plan mode')
+
+    const accepted = await host.setSessionPermissionMode(sessionId, mode)
+    if (!accepted) throw new Error('runtime rejected the read-only/plan mode')
+  }
+
+  /** Send the prompt and collect the answer, canceling the runtime if the caller gives up. */
+  private async ask(host: AcpHost, session: PassSession, request: TextPassRequest): Promise<TextPassResult> {
+    const { purpose, agentId, systemPrompt, prompt, signal } = request
+    const { sessionId } = session
+    const { output } = this.daemon
+    const cancel = () => void host.cancel(sessionId).catch(() => {})
+    signal.addEventListener('abort', cancel, { once: true })
+    const chunks = output.collect(session)
+
+    try {
+      this.daemon.writeConfigFiles(agentId)
+      const { stopReason, usage } = await this.daemon.prompt({
+        host,
+        sessionId,
+        // A runtime that takes no system prompt gets the policy at the top of the prompt.
+        text: host.usesMetaSystemPrompt() ? prompt : `${systemPrompt}\n\n${prompt}`,
+        signal,
+        label: `${purpose} pass`,
+        onDetached: () => output.finish(session)
+      })
+      // The only record of what a pass cost, since it has no session row; never log its content.
+      this.daemon.debug(`${purpose}: agent "${agentId}" answered (${stopReason}, ${usage?.totalTokens ?? 0} tokens)`)
+
+      return { output: chunks.join(''), stopReason: String(stopReason) }
     } finally {
-      acpHost.discardSession(sessionId)
-      this.host.internalPassSessions.delete(key)
-      if (release) {
-        await release()
-        // The host stopped, so nothing late can arrive.
-        this.host.quarantines.delete(key)
-        if (this.tombstones.get(agentId) === key) this.tombstones.delete(agentId)
-      }
+      signal.removeEventListener('abort', cancel)
+      output.finish(session)
     }
   }
 
@@ -156,14 +184,11 @@ export class TextPasses {
 
     const created = await mkdtemp(join(tmpdir(), 'agentconnect-text-pass-'))
     this.dirs.set(agentId, created)
+
     return created
   }
+}
 
-  /** Fence off a finished pass's late updates, and drop the fence before it so a warm host never accumulates them. */
-  private retainTombstone(agentId: string, key: string): void {
-    const prior = this.tombstones.get(agentId)
-    if (prior && prior !== key) this.host.quarantines.delete(prior)
-    this.tombstones.set(agentId, key)
-    this.host.quarantines.set(key, agentId)
-  }
+function throwIfCanceled({ purpose, signal }: TextPassRequest): void {
+  if (signal.aborted) throw new Error(`${purpose} pass canceled before dispatch`)
 }
