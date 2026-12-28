@@ -632,6 +632,18 @@ nothing and the turn is unaffected, and origins with no inbound message to point
 at — a schedule, another agent's wake, a session opened in the console — do not
 acknowledge anything.
 
+## A schedule or webhook can post only its reply
+
+A schedule or webhook with a target posts a fixed line, and the agent replies in its thread. Its owner
+can choose to post the reply itself instead, where the platform can hold a thread (Slack):
+
+- Nothing is posted while the run works. Its answer opens the thread, or an earlier card that needs a
+  person does, and the answer goes under the card.
+- An answer over 5,000 characters is posted as a short summary, with the whole answer in the thread.
+- A failed run posts its error. A run with nothing to say posts one line that says so. A cancelled run
+  posts nothing.
+- A reply in the thread continues the run's session, also after the daemon restarts.
+
 ## A message sent during a running turn steers that turn
 
 Someone who writes to an agent while it is still working is usually correcting or

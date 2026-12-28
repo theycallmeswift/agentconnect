@@ -249,6 +249,11 @@ export function platformMessageIdentity(platformId: string, row: SessionMessageD
   return platformRegistry.get(platformId)?.messageIdentity?.(row) ?? null
 }
 
+/** Whether a schedule or webhook targeting this platform may post only its run's reply. See {@link WebPlatformModule.holdsThreads}. */
+export function platformHoldsThreads(platformId?: string): boolean {
+  return platformId ? platformRegistry.get(platformId)?.holdsThreads === true : false
+}
+
 /** This platform's thread shape, or undefined where it declares none. See {@link WebPlatformModule.threadShape}. */
 export function platformThreadShape(platformId?: string): WebThreadShape | undefined {
   return platformId ? platformRegistry.get(platformId)?.threadShape : undefined

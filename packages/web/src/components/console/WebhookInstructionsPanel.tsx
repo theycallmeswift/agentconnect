@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { useTranslations } from 'next-intl'
+import { canReplyAsPost, ReplyShowsField } from '@/components/console/ReplyShowsField'
 import {
   storedTarget,
   TargetChannelField,
@@ -19,6 +20,8 @@ export function WebhookInstructionsPanel({ hook, onDone }: { hook: HookDto; onDo
   const [draft, setDraft] = useState(hook.instructions ?? '')
   const [target, setTarget] = useState<Target>(storedTarget(hook))
   const targetOptions = useTargetOptions(hook.agentId ?? '')
+  const [replyAsPost, setReplyAsPost] = useState(hook.replyAsPost ?? false)
+  const offersReplyAsPost = canReplyAsPost(target, targetOptions)
   const [saving, setSaving] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const save = async () => {
@@ -26,7 +29,13 @@ export function WebhookInstructionsPanel({ hook, onDone }: { hook: HookDto; onDo
     setSaving(true)
     setErr(null)
     try {
-      onDone(await updateWebhook(hook, { instructions: draft, ...targetInput(target, targetOptions) }))
+      onDone(
+        await updateWebhook(hook, {
+          instructions: draft,
+          ...targetInput(target, targetOptions),
+          replyAsPost: offersReplyAsPost && replyAsPost
+        })
+      )
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e))
       setSaving(false)
@@ -51,6 +60,7 @@ export function WebhookInstructionsPanel({ hook, onDone }: { hook: HookDto; onDo
         hint={t('webhookTargetHint')}
         className="mt-3"
       />
+      {offersReplyAsPost && <ReplyShowsField value={replyAsPost} onChange={setReplyAsPost} className="mt-3" />}
       {err && <div className="mt-2 font-sans text-[12px] font-normal leading-[1.5] text-(--status-error)">{err}</div>}
       <div className="mt-2 flex justify-end gap-2">
         <Button variant="ghost" onClick={() => onDone()}>
