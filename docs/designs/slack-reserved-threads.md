@@ -55,3 +55,8 @@ first thing the run has to show becomes the root:
 | Is cancelled before it answers | None                                                           |
 
 Where a thread cannot be reserved, the fire posts its anchor as usual.
+
+An answer over 5,000 characters is posted as a short summary, with the whole answer in the thread. A
+separate read-only model call on the agent's runtime writes the summary. If it fails, runs past a
+minute or is too long, the answer's title and opening paragraph are posted instead. An answer under
+an approval card gets no summary.
