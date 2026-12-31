@@ -3,11 +3,11 @@
 **Status:** Planned. No milestone has started. Figures are from commit `655c5d27f` (2026-12-28).
 
 > Related documents:
-> [maintainability-plan-milestones.md](maintainability-plan-milestones.md),
-> [architecture.md](architecture.md),
-> [daemon-detailed-design.md](daemon-detailed-design.md),
-> [control-plane-implementation.md](control-plane-implementation.md),
-> [integration-plugin-architecture.md](integration-plugin-architecture.md).
+> [milestones.md](milestones.md),
+> [architecture.md](../architecture.md),
+> [daemon-detailed-design.md](../daemon-detailed-design.md),
+> [control-plane-implementation.md](../control-plane-implementation.md),
+> [integration-plugin-architecture.md](../integration-plugin-architecture.md).
 
 Split AgentConnect's largest files in small, behavior-preserving steps, so a change stays small and local. The structure underneath is sound, and much of it already points this way.
 
@@ -15,7 +15,7 @@ Split AgentConnect's largest files in small, behavior-preserving steps, so a cha
 
 1. Look at [the plan in pictures](#the-plan-in-pictures).
 2. Read [the plan at a glance](#the-plan-at-a-glance).
-3. Open [maintainability-plan-milestones.md](maintainability-plan-milestones.md) for the ordered PRs and the checks for each.
+3. Open [milestones.md](milestones.md) for the ordered PRs and the checks for each.
 
 ## Why
 
@@ -79,7 +79,7 @@ The daemon and control plane use three top-level folders:
 
 - `core` uses an adapter only through its contract. Adapters never import `core`. Infrastructure imports neither.
 - `daemon.ts` and `container.ts` only wire parts together.
-- Adapters are folders, not packages. This agrees with decision D1 in [integration-plugin-architecture.md](integration-plugin-architecture.md).
+- Adapters are folders, not packages. This agrees with decision D1 in [integration-plugin-architecture.md](../integration-plugin-architecture.md).
 - A platform adapter owns its table code in its own folder (the WeChat tables, web chat's grant ledger). The connection and migration runner stay in `infrastructure/`.
 - The web app follows Next.js: **the folder is the URL**. Each console section under `app/(console)/[slug]/` owns its `page.tsx`, `_components/` and `_lib/`. Pieces used by two or more sections live in `components/` or `lib/`. A section never imports from another section.
 - Two choices change rules in `AGENTS.md`: platform React code moves under the `integrations/` section, and web chat becomes a platform adapter. Each PR that moves code updates the matching `AGENTS.md` rule.
@@ -137,29 +137,13 @@ grep -rnE '\.(code|status)\([45][0-9][0-9]\)' packages/control-plane/src/http/ro
 
 - Most counts are text searches or short scripts, not compiler analysis, so treat them as close estimates.
 - The platform-name check count (about 80) is rough and needs a recount.
-- The history measures (lines a fix touches, API hand edits) come from [maintainability-plan-history-metrics.py](maintainability-plan-history-metrics.py). It needs only git and a clone with history.
+- The history measures (lines a fix touches, API hand edits) come from [scripts/history-metrics.py](scripts/history-metrics.py). It needs only git and a clone with history.
 - PR counts, sizes and targets are estimates. The rules have not been tried in full.
 - Flakiness and test run time were not measured.
 
 ## The plan in pictures
 
-Eight hand-drawn pages. The text of this document and of the milestones file is the authority; the pages are a summary.
-
-![Summary: daemon.ts, 39,231 lines, sorted onto three shelves (core, adapters, infrastructure), and what already works and stays](maintainability-plan-poster-1.png)
-
-![What the structure costs today, with figures from the code](maintainability-plan-poster-2.png)
-
-![The daemon and control plane layout: a wiring file and three shelves](maintainability-plan-poster-3.png)
-
-![The web app layout: the folder is the URL](maintainability-plan-poster-4.png)
-
-![The road: nine milestones, their sizes and order](maintainability-plan-poster-5.png)
-
-![How the work is tested: tests first, then the move](maintainability-plan-poster-6.png)
-
-![How progress is measured: three aims with a current count and a target each](maintainability-plan-poster-7.png)
-
-![Sources, the commands behind the counts, and what is not verified](maintainability-plan-poster-8.png)
+[assets/poster.pdf](assets/poster.pdf) is the plan as eight hand-drawn pages: the summary, what the structure costs today, the daemon and control plane layout, the web app layout, the road of nine milestones, the testing approach, the measures, and the sources. This document and [milestones.md](milestones.md) are the authority; the pages are a summary.
 
 ## Known unknowns
 

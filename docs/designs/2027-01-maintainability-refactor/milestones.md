@@ -1,6 +1,6 @@
 # AgentConnect Maintainability Plan: Milestones
 
-The reasons and figures are in [maintainability-plan.md](maintainability-plan.md).
+The reasons and figures are in [README.md](README.md).
 
 **Terms**
 
@@ -20,7 +20,7 @@ The reasons and figures are in [maintainability-plan.md](maintainability-plan.md
 **Title:** `Phase 0: Guardrails`
 
 **Description:**
-Stop the structure from getting worse, and clear the existing import cycles. No lint rule limits file size, import cycles or layer imports today. Plan: [maintainability-plan.md](maintainability-plan.md). Done when CI fails on any new violation, import cycles are at zero with no cycle baseline, the `correctness` lint group is on, and the 1,000-line ratchet is in force.
+Stop the structure from getting worse, and clear the existing import cycles. No lint rule limits file size, import cycles or layer imports today. Plan: [README.md](README.md). Done when CI fails on any new violation, import cycles are at zero with no cycle baseline, the `correctness` lint group is on, and the 1,000-line ratchet is in force.
 
 **Size:** M, about 11 to 13 PRs (estimate). **Depends on:** nothing.
 
@@ -167,7 +167,7 @@ Make the folder the URL: each console section owns its page and the code only it
 
 **Parallel:** the section PRs in item 5, within the cap.
 
-`LegacyPlaygroundProvider` (in `components/console/playground/LegacyPlaygroundProvider.tsx`) is the default provider and is not being retired: [ahp-adoption.md](ahp-adoption.md) makes its removal conditional and undated. M4 moves it whole with its section and does not split it.
+`LegacyPlaygroundProvider` (in `components/console/playground/LegacyPlaygroundProvider.tsx`) is the default provider and is not being retired: [ahp-adoption.md](../ahp-adoption.md) makes its removal conditional and undated. M4 moves it whole with its section and does not split it.
 
 **Verification**
 
@@ -231,7 +231,7 @@ Each feature gets a pure move PR into the new folders, then its use-case PR. The
 **Title:** `Zero-exception import boundaries`
 
 **Description:**
-Finish the wrong-way import cleanup and turn the lint boundary rule to zero exceptions. Adapters stay folders, which agrees with decision D1 in [integration-plugin-architecture.md](integration-plugin-architecture.md). First add a daemon and control plane smoke test. Done when the wrong-way import count is zero, the boundary rule has no baseline or inline exception, and the smoke test is in place.
+Finish the wrong-way import cleanup and turn the lint boundary rule to zero exceptions. Adapters stay folders, which agrees with decision D1 in [integration-plugin-architecture.md](../integration-plugin-architecture.md). First add a daemon and control plane smoke test. Done when the wrong-way import count is zero, the boundary rule has no baseline or inline exception, and the smoke test is in place.
 
 **Size:** L, 9 or more PRs (estimate). **Depends on:** M3.
 
