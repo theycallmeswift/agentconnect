@@ -5,7 +5,7 @@ import {
   type CodeHostHookAdmission,
   type CodeHostHookCoordinates,
   type CodeHostRevisionStream
-} from '../codehost/hook-admission.js'
+} from '../codehost/hook-admission-contract.js'
 import type { GithubReviewBatch, GithubReviewBatchItem, HookDispatchContext } from '../github/hook-coords.js'
 import {
   AZURE_DEVOPS_COMMENT_EVENT,

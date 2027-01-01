@@ -17,10 +17,10 @@ import {
   REVIEW_BATCH_MAX_COMMENTS,
   REVIEW_BATCH_MAX_WAIT_MS,
   REVIEW_BATCH_QUIET_MS,
-  type CodeHostRevisionStream,
   type HookQueueCandidate,
   type RevisionAdmissionPlan
 } from './hook-admission.js'
+import type { CodeHostRevisionStream } from './hook-admission-contract.js'
 import type { GithubReviewBatch, HookDispatchContext } from '../github/hook-coords.js'
 import type { QueueEntry } from '../daemon/turn-types.js'
 

@@ -1,8 +1,8 @@
 import { chmodSync, existsSync, lstatSync, mkdirSync, realpathSync, unlinkSync } from 'node:fs'
-import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { delimiter, dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { sandboxBoundary, writeSandboxSettings, type SandboxMechanism } from '../acp/sandbox.js'
 import { prepareSandboxTempDir, SANDBOX_TEMP_DIR_ENV } from '../acp/sandbox-temp.js'
-import { hostKeyDirName, hostKeySessionKey, type HostKey } from '../acp/host-key.js'
+import { hostKeyDirName, type HostKey } from '../acp/host-key.js'
 import type { RuntimeDef, SandboxMount } from '../config/config-schema.js'
 import { AGENT_CHANNEL_SOCKET_ENV } from '../agent-channel/env.js'
 import { shimPaths } from '../shim/sandbox-paths.js'
@@ -33,8 +33,8 @@ import {
   runtimeHomeEnvironment,
   runtimeHomePath
 } from '../runtimes/runtime-home.js'
-import { primaryCheckoutIn, secondaryCheckoutsIn } from '../workspace/secondary-layout.js'
-import { confinedSessionDirIn, sessionGitDirsIn, sessionHomeIn } from '../workspace/session-layout.js'
+import { primaryCheckoutIn } from '../workspace/secondary-layout.js'
+import { sessionGitDirsIn, sessionHomeIn } from '../workspace/session-layout.js'
 import {
   prepareClaudeProtectedSettings,
   claudeProviderCredentialFiles,
@@ -43,61 +43,15 @@ import {
 import { applyCodexPermissionProfile } from '../acp/codex-permission-profiles.js'
 import type { AcpToolSandbox } from '../acp/acp-host.js'
 import { probePackageCacheDir } from '../paths.js'
+import {
+  confinedSessionDirOf,
+  existingRealpath,
+  gitMetadataDirsIn,
+  inside,
+  runtimeGitMetadataRoots
+} from './host-layout.js'
 
-/** Canonicalize the deepest existing prefix, so a path below a symlink still reads as the kernel sees it. */
-function existingRealpath(path: string): string {
-  let current = resolve(path)
-  const missing: string[] = []
-  for (;;) {
-    try {
-      return resolve(realpathSync(current), ...missing.reverse())
-    } catch {
-      const parent = dirname(current)
-      if (parent === current) return resolve(path)
-      missing.push(basename(current))
-      current = parent
-    }
-  }
-}
-
-function inside(root: string, path: string): boolean {
-  const rel = relative(root, path)
-  return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel))
-}
-
-/** Every `.git` DIRECTORY this agent's checkouts own — where a worktree's index, refs, and objects land. */
-function gitMetadataDirsIn(agentRoot: string, primaryCheckout: string): string[] {
-  return [primaryCheckout, ...secondaryCheckoutsIn(agentRoot)]
-    .map((checkout) => join(checkout, '.git'))
-    .filter((gitDir) => existsSync(gitDir) && lstatSync(gitDir).isDirectory())
-}
-
-/** The session directory a confined session host launches for (git-workspace-model §11) — the SAME record preparation reads, so the two tiers cannot disagree; undefined for the shared host, and for a session host with no clones (a dream, a model session). */
-function confinedSessionDirOf(agentRoot: string, hostKey: HostKey | undefined): string | undefined {
-  const sessionKey = hostKey === undefined ? undefined : hostKeySessionKey(hostKey)
-  return sessionKey === undefined ? undefined : confinedSessionDirIn(agentRoot, sessionKey)
-}
-
-/** The private HOME a host launches with: a confined session's under its own directory (§11), any other host's under the agent dir. */
-export function privateRuntimeHomeFor(scopeDir: string, hostKey: HostKey | undefined): string {
-  const sessionDir = confinedSessionDirOf(existingRealpath(scopeDir), hostKey)
-  return sessionDir === undefined ? runtimeHomePath(scopeDir) : sessionHomeIn(sessionDir)
-}
-
-/** Discover canonical Git roots owned by this workspace; callers grant only those their outer boundary exposes. */
-export function runtimeGitMetadataRoots(
-  scopeDir: string,
-  trustedPrimaryCheckout?: string,
-  sessionDir?: string
-): string[] {
-  const agentRoot = existingRealpath(scopeDir)
-  const primaryCheckout = existingRealpath(trustedPrimaryCheckout ?? primaryCheckoutIn(agentRoot))
-  const gitDirs =
-    sessionDir === undefined ? gitMetadataDirsIn(agentRoot, primaryCheckout) : sessionGitDirsIn(sessionDir)
-  return compactReadRoots(
-    gitDirs.map((gitDir) => realpathSync(gitDir)).filter((gitDir) => gitDir !== agentRoot && inside(agentRoot, gitDir))
-  )
-}
+export { privateRuntimeHomeFor } from './host-layout.js'
 
 /** Drop a private-HOME link an earlier shared sign-in left where a protected file is now projected; a link is never followed. */
 function unlinkSharedCredentialLinks(home: string, destinations: readonly string[]): void {

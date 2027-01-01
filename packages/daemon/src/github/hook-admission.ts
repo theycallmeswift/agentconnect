@@ -7,7 +7,7 @@ import {
   type CodeHostHookAdmission,
   type CodeHostHookCoordinates,
   type CodeHostRevisionStream
-} from '../codehost/hook-admission.js'
+} from '../codehost/hook-admission-contract.js'
 import type { GithubReviewBatch, GithubReviewBatchItem, HookDispatchContext } from './hook-coords.js'
 
 /** Deliveries that re-run the head already current; a burst of them is one review asked for repeatedly. */

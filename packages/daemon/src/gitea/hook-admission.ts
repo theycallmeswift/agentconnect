@@ -6,7 +6,7 @@ import {
   type CodeHostHookAdmission,
   type CodeHostHookCoordinates,
   type CodeHostRevisionStream
-} from '../codehost/hook-admission.js'
+} from '../codehost/hook-admission-contract.js'
 import type { GithubReviewBatch, GithubReviewBatchItem, HookDispatchContext } from '../github/hook-coords.js'
 import { GITEA_PULL_RERUN_EVENTS, GITEA_PULL_REVISION_EVENTS, isGiteaCommentEvent } from './events.js'
 

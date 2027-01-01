@@ -31,6 +31,7 @@ import type { ObservedChat } from '../observed-channels.js'
 import { isSendQueueTimeout, PlatformSendQueue } from '../send-queue.js'
 import type { WriteBudget } from '../write-budget.js'
 import {
+  MSTEAMS_ADAPTIVE_CARD_TYPE,
   MSTEAMS_GRAPH_SCOPE,
   MSTEAMS_TEXT_FORMAT,
   MSTEAMS_TOKEN_SCOPE,
@@ -95,9 +96,6 @@ export const MSTEAMS_INLINE_IMAGE_MAX_EDGE = 1024
 export const MSTEAMS_RELAY_INLINE_IMAGE_MAX_BYTES = 160 * 1024
 /** A caption up to this many bytes rides the image's message; a longer one follows it as text. */
 export const MSTEAMS_INLINE_CAPTION_MAX_BYTES = 4 * 1024
-
-/** The attachment type of an Adaptive Card (§4.4). */
-export const MSTEAMS_ADAPTIVE_CARD_TYPE = 'application/vnd.microsoft.card.adaptive'
 
 /** One connection's worth of consolidated integrations (§7.5 registry group shape). */
 export interface MsTeamsConnectionGroup {

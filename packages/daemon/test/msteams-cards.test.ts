@@ -10,8 +10,8 @@ import {
 } from '@agentconnect.md/protocol'
 import { Daemon } from '../src/daemon.js'
 import { WorkBoundary } from '../src/messages/message-boundary.js'
-import { msTeamsTokenEndpoint } from '../src/platforms/msteams/api.js'
-import { MSTEAMS_ADAPTIVE_CARD_TYPE, MsTeamsConnection, msTeamsConnKey } from '../src/platforms/msteams/connection.js'
+import { MSTEAMS_ADAPTIVE_CARD_TYPE, msTeamsTokenEndpoint } from '../src/platforms/msteams/api.js'
+import { MsTeamsConnection, msTeamsConnKey } from '../src/platforms/msteams/connection.js'
 import { buildMsTeamsApprovalCard, msTeamsApprovalCards } from '../src/platforms/msteams/approval-card.js'
 import { MSTEAMS_APPROVAL_VERB, MSTEAMS_ELICIT_VERB } from '../src/platforms/msteams/card.js'
 import {

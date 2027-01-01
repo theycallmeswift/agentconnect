@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import type { MemoryTransactionResult, MemoryTransactionReceipt } from '@agentconnect.md/protocol'
+import { MEMORY_INDEX, type MemoryTransactionResult, type MemoryTransactionReceipt } from '@agentconnect.md/protocol'
 import {
   MemoryConflictError,
   MemoryHomeUnavailableError,
@@ -13,11 +13,10 @@ import {
   deriveMemoryIndex,
   listMemory,
   MEMORY_DIRNAME,
-  MEMORY_INDEX,
   memoryIndexEntry,
-  type MemoryIndexEntry,
-  type MemoryWriteSource
-} from './store.js'
+  type MemoryIndexEntry
+} from './topic-index.js'
+import type { MemoryWriteSource } from './store.js'
 import { parseMemoryFrontmatter } from './frontmatter.js'
 
 const digest = (text: string) => createHash('sha256').update(text).digest('hex')

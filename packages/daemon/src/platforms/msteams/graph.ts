@@ -1,6 +1,5 @@
 // The Microsoft Graph history reads a Teams bot makes with an app-only token under the resource-specific consent its package asks for (teams-integration.md §4.1).
-import { MSTEAMS_ADAPTIVE_CARD_TYPE } from './connection.js'
-import { MsTeamsApiError, type MsTeamsMember, type MsTeamsReader } from './api.js'
+import { MSTEAMS_ADAPTIVE_CARD_TYPE, MsTeamsApiError, type MsTeamsMember, type MsTeamsReader } from './api.js'
 
 const GRAPH_ROOT = 'https://graph.microsoft.com/v1.0/'
 /** Graph's largest `$top` for channel messages, replies and chat messages; a larger one answers 400. */

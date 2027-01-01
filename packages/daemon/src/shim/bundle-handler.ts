@@ -9,6 +9,8 @@ import {
   BUNDLE_UPLOAD_HEADERS,
   BundleCreateRequestSchema,
   BundleRequestSchema,
+  DEFAULT_BUNDLE_CREATE_TIMEOUT_MS,
+  DEFAULT_BUNDLE_UPLOAD_TIMEOUT_MS,
   TransferStageRequestSchema,
   type BundleCreateRequest,
   type BundleCreateResult,
@@ -27,8 +29,6 @@ import { MissingPathError } from './safe-descent.js'
 
 // The shim-internal `bundle` operations (source-cache.md §6.1, §9): composed argv, shim-minted handles, upload from this process.
 
-export const DEFAULT_BUNDLE_CREATE_TIMEOUT_MS = 10 * 60_000
-export const DEFAULT_BUNDLE_UPLOAD_TIMEOUT_MS = 15 * 60_000
 const DEFAULT_MAX_HANDLES = 4
 const DEFAULT_HANDLE_TTL_MS = 2 * 60 * 60_000
 // A skill-staged handle is uploaded right after its reconcile, so a lost one frees its slot sooner.

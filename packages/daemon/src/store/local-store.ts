@@ -91,7 +91,7 @@ import {
   parseSelectedRepositories,
   selectedRepoIdentity,
   type SelectedRepository
-} from '../decisions/repo-selection.js'
+} from '../decisions/selected-repos.js'
 import {
   ClusterSkillLedgerSchema,
   type ClusterSkillLedger,

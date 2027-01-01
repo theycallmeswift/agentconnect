@@ -12,6 +12,8 @@ export const BUNDLE_PENDING_TAGGING = 'ac-cache=pending'
 export const BUNDLE_UPLOAD_HEADERS = ['content-length', 'x-amz-checksum-sha256', 'x-amz-tagging'] as const
 /** The S3 single-PUT ceiling. */
 export const MAX_BUNDLE_BYTES = 5 * 1024 ** 3
+export const DEFAULT_BUNDLE_CREATE_TIMEOUT_MS = 10 * 60_000
+export const DEFAULT_BUNDLE_UPLOAD_TIMEOUT_MS = 15 * 60_000
 
 const Handle = z.uuid()
 const Commit = z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/, { message: 'must be a full object id' })

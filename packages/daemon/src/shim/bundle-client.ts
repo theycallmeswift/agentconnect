@@ -1,9 +1,10 @@
 import type { SourceCacheBundleStager } from '../source-cache/write-back.js'
-import { DEFAULT_BUNDLE_CREATE_TIMEOUT_MS, DEFAULT_BUNDLE_UPLOAD_TIMEOUT_MS } from './bundle-handler.js'
 import {
   BundleCreateResultSchema,
   BundleDiscardResultSchema,
   BundleUploadResultSchema,
+  DEFAULT_BUNDLE_CREATE_TIMEOUT_MS,
+  DEFAULT_BUNDLE_UPLOAD_TIMEOUT_MS,
   type BundleRequest
 } from './bundle-protocol.js'
 import type { ShimRequester } from './channels.js'

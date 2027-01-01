@@ -17,6 +17,8 @@ export const MSTEAMS_GRAPH_SCOPE = 'https://graph.microsoft.com/.default'
 export const MSTEAMS_TOKEN_RENEW_MARGIN_MS = 5 * 60_000
 /** The Markdown dialect every send and edit names (§4.3). */
 export const MSTEAMS_TEXT_FORMAT = 'extendedmarkdown'
+/** The attachment type of an Adaptive Card (§4.4). */
+export const MSTEAMS_ADAPTIVE_CARD_TYPE = 'application/vnd.microsoft.card.adaptive'
 
 const REQUEST_TIMEOUT_MS = 15_000
 const MEMBERS_PAGE_SIZE = 100
