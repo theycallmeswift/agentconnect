@@ -124,16 +124,6 @@
       "count": 1
     }
   },
-  "packages/protocol/src/codec.ts": {
-    "import/no-cycle": {
-      "count": 1
-    }
-  },
-  "packages/protocol/src/index.ts": {
-    "import/no-cycle": {
-      "count": 1
-    }
-  },
   "packages/web/src/components/console/DaemonApproval.tsx": {
     "import/no-cycle": {
       "count": 1

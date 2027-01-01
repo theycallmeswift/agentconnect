@@ -1,4 +1,4 @@
-import { FRAME_SCHEMAS, type AnyFrame, type FrameType } from './index.js'
+import { FRAME_SCHEMAS, type AnyFrame, type FrameType } from './frame.js'
 import { tolerantSchemas } from './tolerant.js'
 import {
   MAX_FRAME_BYTES,
