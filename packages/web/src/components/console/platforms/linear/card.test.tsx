@@ -53,6 +53,7 @@ vi.mock('@/lib/data-context', () => ({
   })
 }))
 
+import { IntegrationChannelList } from '@/components/console/IntegrationChannelList'
 import { LinearWorkspaceCard, LinearWorkspaceHeaderActions, LinearWorkspaceRows } from './card'
 
 function bot(over: Partial<BotDto> = {}): BotDto {
@@ -145,7 +146,7 @@ async function render(row: IntegrationRow = integration()): Promise<void> {
     root.render(
       <LinearWorkspaceCard integration={row}>
         <LinearWorkspaceHeaderActions />
-        <LinearWorkspaceRows integration={row} padX={14} />
+        <LinearWorkspaceRows integration={row} padX={14} ChannelList={IntegrationChannelList} />
       </LinearWorkspaceCard>
     )
   )

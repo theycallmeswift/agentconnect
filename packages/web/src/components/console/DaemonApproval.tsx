@@ -7,6 +7,8 @@ import { Button } from '@/components/ui'
 import { MenuItem } from '@/components/ui/DropdownMenu'
 import { useModal } from './ModalProvider'
 
+export { DaemonApprovalBadge } from './DaemonApprovalBadge'
+
 export function DaemonApprovalCount() {
   const t = useTranslations('Daemons.approval')
   const { daemons } = useConsoleData()
@@ -18,18 +20,6 @@ export function DaemonApprovalCount() {
       aria-label={t('count', { count })}
     >
       {count}
-    </span>
-  )
-}
-
-export function DaemonApprovalBadge({ daemon }: { daemon: DaemonRow }) {
-  const t = useTranslations('Daemons.approval')
-  if (!daemon.approval || daemon.approval.status === 'approved') return null
-  return (
-    <span
-      className={`badge shrink-0 ${daemon.approval.status === 'revoked' ? 'bg-(--status-error-soft) text-(--status-error)' : 'bg-(--brand-soft) text-(--brand)'}`}
-    >
-      {t(daemon.approval.status)}
     </span>
   )
 }

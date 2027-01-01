@@ -10,9 +10,9 @@
 import { createContext, useContext, useMemo, type ReactNode } from 'react'
 import { useTranslations } from 'next-intl'
 import { Icon } from '@/components/ui'
-import { IntegrationChannelList } from '@/components/console/IntegrationChannelList'
 import { conversationGate, type IntegrationRow } from '@/lib/data'
 import { useConsoleData } from '@/lib/data-context'
+import type { WebAgentCardBodyProps } from '../contract'
 import { linearApi } from './api'
 import { useLinearConnect, type LinearConnectFlow } from './connect'
 
@@ -70,7 +70,7 @@ export function LinearWorkspaceHeaderActions() {
   )
 }
 
-export function LinearWorkspaceRows({ integration, padX }: { integration: IntegrationRow; padX: number }) {
+export function LinearWorkspaceRows({ integration, padX, ChannelList }: WebAgentCardBodyProps) {
   const t = useTranslations('Platforms.linear.card')
   const { getAgent } = useConsoleData()
   const card = useContext(CardCtx)
@@ -100,7 +100,7 @@ export function LinearWorkspaceRows({ integration, padX }: { integration: Integr
         </div>
       )}
       {/* Sharing is structural on a Linear bot (§4.3), so every team row carries the dispatch selector. */}
-      <IntegrationChannelList
+      <ChannelList
         integrationId={integration.id}
         channels={integration.channels}
         botId={integration.botId}

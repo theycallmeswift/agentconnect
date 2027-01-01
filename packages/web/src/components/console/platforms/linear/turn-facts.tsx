@@ -8,7 +8,7 @@
 import { useTranslations } from 'next-intl'
 import type { UserTurnBody } from '@agentconnect.md/protocol'
 import { linearDescriptionMarkdown } from '@/lib/user-turn-body'
-import { MarkdownText } from '../../MessageText'
+import { MarkdownText } from '../../markdown-text'
 import { FactRow, FactRows } from '../../turn-facts-rows'
 
 export function LinearTurnFacts({ body }: { body: UserTurnBody }) {

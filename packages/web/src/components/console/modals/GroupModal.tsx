@@ -5,7 +5,7 @@ import { presentedDaemonStatus, type MemberSetRow } from '@/lib/data'
 import { useConsoleData } from '@/lib/data-context'
 import { Button, Icon, Toggle } from '@/components/ui'
 import { useTranslations } from 'next-intl'
-import { DaemonApprovalBadge } from '../DaemonApproval'
+import { DaemonApprovalBadge } from '../DaemonApprovalBadge'
 import { DialogHeader } from '@/components/ui/Dialog'
 
 /**

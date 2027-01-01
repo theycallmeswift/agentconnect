@@ -98,6 +98,7 @@ import type { ComponentType, ReactNode } from 'react'
 import type { BotDto, CreateIntegrationInput, IntegrationDto, SessionMessageDto } from '@/lib/api'
 import type { Agent, IntegrationRow } from '@/lib/data'
 import type { FeatureFlagId } from '@/lib/feature-flags'
+import type { IntegrationChannelList } from '../IntegrationChannelList'
 
 /** Inbound transport chosen in the wizard — same value set the create DTOs
  *  carry (api.ts:654-672) and the CP persists. */
@@ -698,6 +699,13 @@ export interface WebAgentPendingEntryProps {
   refresh(): void
 }
 
+/** What the agent page hands a module's own card body. */
+export interface WebAgentCardBodyProps {
+  integration: IntegrationRow
+  padX: number
+  ChannelList: typeof IntegrationChannelList
+}
+
 export interface WebAgentIntegrationCardFacet {
   /** Card-scope state around the header actions, the notice and the body — a state carrier, not chrome. */
   CardProvider?: ComponentType<{ integration: IntegrationRow; children: ReactNode }>
@@ -709,8 +717,8 @@ export interface WebAgentIntegrationCardFacet {
   Notice?: ComponentType<{ integration: IntegrationRow; padX: number }>
   /** The bot's own settings forms, under the notice and above the rows. Absent ⇒ nothing. */
   Settings?: ComponentType<{ integration: IntegrationRow; padX: number }>
-  /** Replaces the generic conversation list and the header's first-channel subline; `padX` is the list's. Absent ⇒ both stay. */
-  Body?: ComponentType<{ integration: IntegrationRow; padX: number }>
+  /** Replaces the generic conversation list and the header's first-channel subline; `padX` is the list's. The host hands over that list as `ChannelList`, since a module importing it would close a cycle through the registry. Absent ⇒ both stay. */
+  Body?: ComponentType<WebAgentCardBodyProps>
 }
 
 /**

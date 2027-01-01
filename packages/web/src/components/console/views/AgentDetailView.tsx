@@ -2185,7 +2185,7 @@ function AgentDetail() {
                           {CardNotice && <CardNotice integration={g} padX={16} />}
                           {CardSettings && <CardSettings integration={g} padX={16} />}
                           {AgentCardBody ? (
-                            <AgentCardBody integration={g} padX={16} />
+                            <AgentCardBody integration={g} padX={16} ChannelList={IntegrationChannelList} />
                           ) : (
                             <IntegrationChannelList
                               integrationId={g.id}
@@ -2632,7 +2632,7 @@ function AgentDetail() {
                           {CardNotice && <CardNotice integration={g} padX={14} />}
                           {CardSettings && <CardSettings integration={g} padX={14} />}
                           {AgentCardBody ? (
-                            <AgentCardBody integration={g} padX={14} />
+                            <AgentCardBody integration={g} padX={14} ChannelList={IntegrationChannelList} />
                           ) : (
                             <IntegrationChannelList
                               integrationId={g.id}

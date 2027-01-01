@@ -35,7 +35,7 @@ import { buildAgentReachabilityGraph } from '@/lib/agent-reachability'
 import { Spinner } from '@/components/marks'
 import { Button, Icon, Toggle } from '@/components/ui'
 import { DaemonSelect, type DaemonSelectOption } from '@/components/console/DaemonSelect'
-import { useModal } from '@/components/console/ModalProvider'
+import { useModal } from '@/components/console/modal-context'
 import { ModelSelectionField } from '@/components/console/decisions/ModelSelectionField'
 import type { AgentCoordinatorFilter, AgentModelSelection } from '@agentconnect.md/protocol/decision'
 import {
