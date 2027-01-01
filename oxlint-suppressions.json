@@ -19,6 +19,91 @@
       "count": 1
     }
   },
+  "packages/control-plane/src/github/logto-identity.ts": {
+    "boundaries/platform-name": {
+      "count": 5
+    }
+  },
+  "packages/control-plane/src/http/feishu-session-access.ts": {
+    "boundaries/platform-name": {
+      "count": 3
+    }
+  },
+  "packages/control-plane/src/http/googlechat-session-access.ts": {
+    "boundaries/platform-import": {
+      "count": 1
+    }
+  },
+  "packages/control-plane/src/http/install-feishu.ts": {
+    "boundaries/platform-name": {
+      "count": 2
+    }
+  },
+  "packages/control-plane/src/http/install-slack.ts": {
+    "boundaries/platform-import": {
+      "count": 1
+    }
+  },
+  "packages/control-plane/src/http/routes/slack-bot-refresh.ts": {
+    "boundaries/platform-name": {
+      "count": 1
+    }
+  },
+  "packages/control-plane/src/http/routes/slack-bot-token.ts": {
+    "boundaries/platform-name": {
+      "count": 1
+    }
+  },
+  "packages/control-plane/src/http/routes/slack-platform-install.ts": {
+    "boundaries/platform-name": {
+      "count": 2
+    }
+  },
+  "packages/control-plane/src/http/slack-session-access.ts": {
+    "boundaries/platform-name": {
+      "count": 2
+    }
+  },
+  "packages/control-plane/src/orchestrator/emailMembers.ts": {
+    "boundaries/platform-import": {
+      "count": 1
+    }
+  },
+  "packages/control-plane/src/orchestrator/linkedDm.ts": {
+    "boundaries/platform-name": {
+      "count": 1
+    }
+  },
+  "packages/control-plane/src/orchestrator/linkedDmReconcile.ts": {
+    "boundaries/platform-name": {
+      "count": 1
+    }
+  },
+  "packages/control-plane/src/persistence/deployment-config.ts": {
+    "boundaries/platform-import": {
+      "count": 1
+    }
+  },
+  "packages/control-plane/src/persistence/repositories/googlechat-binding-mutations.ts": {
+    "boundaries/platform-import": {
+      "count": 1
+    }
+  },
+  "packages/control-plane/src/persistence/repositories/integration.repo.ts": {
+    "boundaries/platform-name": {
+      "count": 5
+    }
+  },
+  "packages/control-plane/src/persistence/repositories/msteams-binding-mutations.ts": {
+    "boundaries/platform-import": {
+      "count": 1
+    }
+  },
+  "packages/control-plane/src/persistence/repositories/session.repo.ts": {
+    "boundaries/platform-name": {
+      "count": 3
+    }
+  },
   "packages/control-plane/src/platforms/msteams/agent-bots.ts": {
     "import/no-cycle": {
       "count": 1
@@ -34,8 +119,116 @@
       "count": 2
     }
   },
+  "packages/control-plane/src/ws/handlers/event-session.ts": {
+    "boundaries/platform-name": {
+      "count": 1
+    }
+  },
+  "packages/control-plane/src/ws/handlers/integration-channels.ts": {
+    "boundaries/platform-name": {
+      "count": 1
+    }
+  },
+  "packages/control-plane/src/ws/handlers/linearcred.ts": {
+    "boundaries/platform-import": {
+      "count": 1
+    },
+    "boundaries/platform-name": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/acp/claude-auto-mode.ts": {
+    "boundaries/layer-direction": {
+      "count": 2
+    }
+  },
+  "packages/daemon/src/agents/schedule-changes.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/ahp/action-schema.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/ahp/application.ts": {
+    "boundaries/layer-direction": {
+      "count": 2
+    }
+  },
+  "packages/daemon/src/ahp/dispatch.ts": {
+    "boundaries/layer-direction": {
+      "count": 3
+    }
+  },
+  "packages/daemon/src/ahp/initial-state.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/ahp/runtime-observer.ts": {
+    "boundaries/layer-direction": {
+      "count": 2
+    }
+  },
+  "packages/daemon/src/ahp/service.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/artifacts/outputs-dir.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/assistant/drafts.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/assistant/follow-up-checks.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/assistant/getting-to-know.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/assistant/place-trust.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/assistant/reminders.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/azure-devops/credentials.ts": {
+    "boundaries/layer-direction": {
+      "count": 2
+    }
+  },
   "packages/daemon/src/azure-devops/hook-admission.ts": {
     "import/no-cycle": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/capability/requests.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/cli/auth.ts": {
+    "boundaries/platform-import": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/codehost/decision-state.ts": {
+    "boundaries/layer-direction": {
       "count": 1
     }
   },
@@ -44,8 +237,82 @@
       "count": 4
     }
   },
+  "packages/daemon/src/codehost/hook-routing.ts": {
+    "boundaries/layer-direction": {
+      "count": 4
+    }
+  },
+  "packages/daemon/src/codehost/pull-files.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/collab/coordinator.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/commands/handlers.ts": {
+    "boundaries/layer-direction": {
+      "count": 5
+    },
+    "boundaries/platform-import": {
+      "count": 3
+    }
+  },
+  "packages/daemon/src/commands/select-projection.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/cp/cp-integration-registry.ts": {
+    "boundaries/platform-name": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/cp/session-reader.ts": {
+    "boundaries/platform-import": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/daemon.ts": {
+    "boundaries/platform-name": {
+      "count": 24
+    }
+  },
+  "packages/daemon/src/daemon/turn-plan.ts": {
+    "boundaries/platform-import": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/decisions/evaluations.ts": {
+    "boundaries/layer-direction": {
+      "count": 2
+    },
+    "boundaries/platform-import": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/decisions/gate.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/decisions/model-evaluations.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    },
+    "boundaries/platform-import": {
+      "count": 1
+    }
+  },
   "packages/daemon/src/decisions/repo-selection.ts": {
     "import/no-cycle": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/decisions/router.ts": {
+    "boundaries/layer-direction": {
       "count": 1
     }
   },
@@ -54,9 +321,64 @@
       "count": 1
     }
   },
+  "packages/daemon/src/discord/render.ts": {
+    "boundaries/layer-direction": {
+      "count": 2
+    }
+  },
+  "packages/daemon/src/evaluation/environment.ts": {
+    "boundaries/platform-name": {
+      "count": 4
+    }
+  },
+  "packages/daemon/src/execution/executor-facet.ts": {
+    "boundaries/layer-direction": {
+      "count": 2
+    }
+  },
+  "packages/daemon/src/execution/executor-plane.ts": {
+    "boundaries/layer-direction": {
+      "count": 3
+    }
+  },
+  "packages/daemon/src/execution/executor-vm.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/execution/local-git.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/execution/srt-local.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/feishu/render.ts": {
+    "boundaries/layer-direction": {
+      "count": 2
+    }
+  },
+  "packages/daemon/src/gitea/api.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/gitea/credentials.ts": {
+    "boundaries/layer-direction": {
+      "count": 2
+    }
+  },
   "packages/daemon/src/gitea/hook-admission.ts": {
     "import/no-cycle": {
       "count": 1
+    }
+  },
+  "packages/daemon/src/github/credentials.ts": {
+    "boundaries/layer-direction": {
+      "count": 2
     }
   },
   "packages/daemon/src/github/hook-admission.ts": {
@@ -64,13 +386,51 @@
       "count": 1
     }
   },
+  "packages/daemon/src/github/poster.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/github/review-orchestrator.ts": {
+    "boundaries/layer-direction": {
+      "count": 2
+    }
+  },
+  "packages/daemon/src/gitlab/credentials.ts": {
+    "boundaries/layer-direction": {
+      "count": 2
+    }
+  },
   "packages/daemon/src/gitlab/hook-admission.ts": {
     "import/no-cycle": {
       "count": 1
     }
   },
+  "packages/daemon/src/k8s/driver.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/k8s/runtime-plane.ts": {
+    "boundaries/layer-direction": {
+      "count": 5
+    }
+  },
   "packages/daemon/src/launch/prepare.ts": {
+    "boundaries/layer-direction": {
+      "count": 2
+    },
     "import/no-cycle": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/lifecycle/cli-upgrade.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/mcp/ops/artifacts.ts": {
+    "boundaries/platform-import": {
       "count": 1
     }
   },
@@ -84,18 +444,358 @@
       "count": 1
     }
   },
+  "packages/daemon/src/microsandbox/driver.ts": {
+    "boundaries/layer-direction": {
+      "count": 2
+    }
+  },
   "packages/daemon/src/microsandbox/launch.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    },
     "import/no-cycle": {
       "count": 1
     }
   },
+  "packages/daemon/src/microsandbox/shim.ts": {
+    "boundaries/layer-direction": {
+      "count": 2
+    }
+  },
+  "packages/daemon/src/microsandbox/workspace-fs.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/notes/prompt.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/notes/scope.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/permissions/approval-choices.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    },
+    "boundaries/platform-import": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/permissions/coordinator.ts": {
+    "boundaries/layer-direction": {
+      "count": 8
+    },
+    "boundaries/platform-import": {
+      "count": 4
+    },
+    "boundaries/platform-name": {
+      "count": 2
+    }
+  },
+  "packages/daemon/src/permissions/elicit-notice.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    },
+    "boundaries/platform-import": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/permissions/elicit-record.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    },
+    "boundaries/platform-import": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/platforms/complete-message-converger.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/platforms/dingtalk/elicit-card.ts": {
+    "boundaries/platform-import": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/platforms/dingtalk/media.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/platforms/dingtalk/threading.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/platforms/discord/approval-card.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    },
+    "boundaries/platform-import": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/platforms/discord/capability-card.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    },
+    "boundaries/platform-import": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/platforms/discord/elicit-card.ts": {
+    "boundaries/platform-import": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/platforms/feishu/approval-card.ts": {
+    "boundaries/platform-import": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/platforms/feishu/capability-card.ts": {
+    "boundaries/platform-import": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/platforms/feishu/elicit-card.ts": {
+    "boundaries/platform-import": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/platforms/googlechat/approval-card.ts": {
+    "boundaries/platform-import": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/platforms/googlechat/capability-card.ts": {
+    "boundaries/platform-import": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/platforms/googlechat/elicit-card.ts": {
+    "boundaries/platform-import": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/platforms/googlechat/turn-output.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/platforms/integration-config.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/platforms/linear/message-strategy.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/platforms/linear/turn-output.ts": {
+    "boundaries/layer-direction": {
+      "count": 2
+    }
+  },
+  "packages/daemon/src/platforms/mattermost/approval-card.ts": {
+    "boundaries/platform-import": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/platforms/mattermost/elicit-card.ts": {
+    "boundaries/platform-import": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/platforms/mattermost/turn-output.ts": {
+    "boundaries/layer-direction": {
+      "count": 2
+    }
+  },
+  "packages/daemon/src/platforms/msteams/approval-card.ts": {
+    "boundaries/platform-import": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/platforms/msteams/card.ts": {
+    "boundaries/platform-import": {
+      "count": 1
+    }
+  },
   "packages/daemon/src/platforms/msteams/connection.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    },
     "import/no-cycle": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/platforms/msteams/elicit-card.ts": {
+    "boundaries/platform-import": {
       "count": 1
     }
   },
   "packages/daemon/src/platforms/msteams/graph.ts": {
     "import/no-cycle": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/platforms/msteams/threading.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/platforms/msteams/turn-output.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/platforms/qq/capability-card.ts": {
+    "boundaries/platform-import": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/platforms/qq/elicit-card.ts": {
+    "boundaries/platform-import": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/platforms/qq/group-output.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/platforms/qq/images.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/platforms/qq/sender.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/platforms/qq/turn-output.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/platforms/session-links.ts": {
+    "boundaries/layer-direction": {
+      "count": 2
+    }
+  },
+  "packages/daemon/src/platforms/slack/code-diff.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/platforms/slack/turn-output.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/platforms/telegram/approval-card.ts": {
+    "boundaries/platform-import": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/platforms/telegram/capability-card.ts": {
+    "boundaries/platform-import": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/platforms/telegram/elicit-card.ts": {
+    "boundaries/platform-import": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/platforms/telegram/threading.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/platforms/wechat/media.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/platforms/wecom/approval-card.ts": {
+    "boundaries/platform-import": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/platforms/wecom/elicit-card.ts": {
+    "boundaries/platform-import": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/platforms/wecom/media.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/platforms/wecom/turn-output.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/platforms/welcome.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/prepare-upgrade.ts": {
+    "boundaries/layer-direction": {
+      "count": 2
+    }
+  },
+  "packages/daemon/src/remote/codehost-spawn.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/remote/sandbox-subject.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/remote/shim-driver.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/router/routing-rule.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/runtime-defs/qwen-runtime.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/session/session-manager.ts": {
+    "boundaries/layer-direction": {
+      "count": 4
+    },
+    "boundaries/platform-name": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/session/turn/runtime-session.ts": {
+    "boundaries/layer-direction": {
+      "count": 2
+    }
+  },
+  "packages/daemon/src/session/turn/thread-backfill.ts": {
+    "boundaries/platform-name": {
       "count": 1
     }
   },
@@ -105,23 +805,185 @@
     }
   },
   "packages/daemon/src/shim/bundle-handler.ts": {
+    "boundaries/layer-direction": {
+      "count": 2
+    },
     "import/no-cycle": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/shim/bundle-protocol.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/shim/bundle-staging.ts": {
+    "boundaries/layer-direction": {
       "count": 1
     }
   },
   "packages/daemon/src/shim/exec-handler.ts": {
+    "boundaries/layer-direction": {
+      "count": 2
+    },
     "import/no-cycle": {
       "count": 1
+    }
+  },
+  "packages/daemon/src/shim/fd-memory-fs.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/shim/fd-workspace-files.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/shim/git-exec.ts": {
+    "boundaries/layer-direction": {
+      "count": 3
+    }
+  },
+  "packages/daemon/src/shim/skill-git-acquire.ts": {
+    "boundaries/layer-direction": {
+      "count": 2
+    }
+  },
+  "packages/daemon/src/shim/skill-git-plan.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/shim/skill-handler.ts": {
+    "boundaries/layer-direction": {
+      "count": 3
+    }
+  },
+  "packages/daemon/src/shim/skill-protocol.ts": {
+    "boundaries/layer-direction": {
+      "count": 2
     }
   },
   "packages/daemon/src/shim/workspace-files-channel.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    },
     "import/no-cycle": {
       "count": 1
     }
   },
+  "packages/daemon/src/shim/workspace-fs-channel.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/skills/cluster-skill-coordinator.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/skills/git-ref-listing.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/skills/git-skill-ref-tracker.ts": {
+    "boundaries/layer-direction": {
+      "count": 2
+    }
+  },
+  "packages/daemon/src/skills/install-skills.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/skills/instance-skill-source.ts": {
+    "boundaries/layer-direction": {
+      "count": 2
+    }
+  },
+  "packages/daemon/src/skills/offline-sandbox.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/skills/sandbox-skill-reconcile.ts": {
+    "boundaries/layer-direction": {
+      "count": 3
+    }
+  },
+  "packages/daemon/src/skills/skill-git-hosted.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/skills/skill-git-source.ts": {
+    "boundaries/layer-direction": {
+      "count": 2
+    }
+  },
+  "packages/daemon/src/skills/skill-ref-resolution.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/slack/render.ts": {
+    "boundaries/layer-direction": {
+      "count": 3
+    }
+  },
   "packages/daemon/src/store/local-store.ts": {
+    "boundaries/platform-name": {
+      "count": 2
+    },
     "import/no-cycle": {
       "count": 1
+    }
+  },
+  "packages/daemon/src/telegram/render.ts": {
+    "boundaries/layer-direction": {
+      "count": 2
+    }
+  },
+  "packages/daemon/src/webchat/chunk.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/webchat/narrowed-scope.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/webchat/transport.ts": {
+    "boundaries/layer-direction": {
+      "count": 5
+    }
+  },
+  "packages/daemon/src/webchat/turn-output.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/workspace/bundled-clone.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/workspace/git-injection.ts": {
+    "boundaries/layer-direction": {
+      "count": 2
+    }
+  },
+  "packages/daemon/src/workspace/session-layout.ts": {
+    "boundaries/layer-direction": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/workspace/workspace-manager.ts": {
+    "boundaries/layer-direction": {
+      "count": 4
     }
   },
   "packages/protocol/src/codec.ts": {
@@ -136,6 +998,11 @@
   },
   "packages/web/src/components/console/DaemonApproval.tsx": {
     "import/no-cycle": {
+      "count": 1
+    }
+  },
+  "packages/web/src/components/console/GettingStartedChecklist.tsx": {
+    "boundaries/platform-import": {
       "count": 1
     }
   },
@@ -211,6 +1078,39 @@
   },
   "packages/web/src/components/console/platforms/unnamed-label.ts": {
     "import/no-cycle": {
+      "count": 1
+    }
+  },
+  "packages/web/src/components/console/views/AgentDetailView.tsx": {
+    "boundaries/platform-import": {
+      "count": 1
+    },
+    "boundaries/platform-name": {
+      "count": 3
+    }
+  },
+  "packages/web/src/components/marks.tsx": {
+    "boundaries/platform-import": {
+      "count": 1
+    }
+  },
+  "packages/web/src/lib/api.ts": {
+    "boundaries/platform-name": {
+      "count": 2
+    }
+  },
+  "packages/web/src/lib/data-context.tsx": {
+    "boundaries/platform-name": {
+      "count": 1
+    }
+  },
+  "packages/web/src/lib/getting-started.ts": {
+    "boundaries/platform-name": {
+      "count": 1
+    }
+  },
+  "packages/web/src/lib/session-trigger.ts": {
+    "boundaries/platform-name": {
       "count": 1
     }
   }

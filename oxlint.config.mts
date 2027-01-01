@@ -8,7 +8,10 @@ const unscopedRead = (surface: string, fix: string) => ({
 export default defineConfig({
   plugins: ['typescript', 'import'],
   // Oxlint has no native `no-restricted-syntax`, so ESLint's own runs as `eslint-js/no-restricted-syntax`.
-  jsPlugins: [{ name: 'eslint-js', specifier: 'oxlint-plugin-eslint' }],
+  jsPlugins: [
+    { name: 'eslint-js', specifier: 'oxlint-plugin-eslint' },
+    { name: 'boundaries', specifier: './scripts/oxlint-boundaries.mjs' }
+  ],
   categories: { correctness: 'off' },
   // `.agents/skills` links to `.claude/skills`.
   ignorePatterns: [
@@ -79,6 +82,17 @@ export default defineConfig({
         ],
         'typescript/no-explicit-any': 'off',
         'typescript/no-this-alias': 'off'
+      }
+    },
+    {
+      // Import direction and platform folders; the layers and their members are in the plugin.
+      files: ['packages/*/src/**/*.{ts,tsx}'],
+      excludeFiles: ['**/*.test.{ts,tsx}'],
+      rules: {
+        'boundaries/package-direction': 'error',
+        'boundaries/layer-direction': 'error',
+        'boundaries/platform-import': 'error',
+        'boundaries/platform-name': 'error'
       }
     },
     {

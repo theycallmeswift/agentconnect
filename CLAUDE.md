@@ -130,6 +130,22 @@ platform should be implementing the four contracts plus one registry line per
 host; if you find yourself editing a `switch` in core, the seam is missing a
 member and that is the bug to fix.
 
+`pnpm lint` blocks new imports that go the wrong way and new platform-name
+checks (`boundaries/*`, in `scripts/oxlint-boundaries.mjs`):
+
+- Shared packages never import apps, and only `setup` and `ee-control-plane`
+  import another app (the control plane).
+- In the daemon, core uses an adapter only through its `contract.ts` or
+  `read-ports.ts`, adapters never import core, and infrastructure imports
+  neither. Type-only imports are allowed.
+- Only a platform's own code imports from its folder or checks for it by name.
+  Registries and composition roots may import it.
+
+Existing violations are recorded in `oxlint-suppressions.json`. After fixing one,
+run `pnpm exec oxlint --prune-suppressions .`; never use `--suppress-all` to admit
+a new one. A new top-level entry in `packages/daemon/src` needs a layer in
+`scripts/oxlint-boundaries.mjs`, or `undecided`.
+
 Web styling is Tailwind-utility-first over the CSS-variable design tokens —
 **read [`packages/web/STYLE.md`](packages/web/STYLE.md) before writing console
 styles** (var-shorthand color utilities, the `font:`-shorthand/`leading-normal`
