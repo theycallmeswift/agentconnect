@@ -1,24 +1,4 @@
 {
-  "packages/cli/src/invocation.ts": {
-    "import/no-cycle": {
-      "count": 1
-    }
-  },
-  "packages/cli/src/service/discover.ts": {
-    "import/no-cycle": {
-      "count": 1
-    }
-  },
-  "packages/cli/src/service/instance.ts": {
-    "import/no-cycle": {
-      "count": 1
-    }
-  },
-  "packages/cli/src/service/systemd.ts": {
-    "import/no-cycle": {
-      "count": 1
-    }
-  },
   "packages/control-plane/src/platforms/msteams/agent-bots.ts": {
     "import/no-cycle": {
       "count": 1

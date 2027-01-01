@@ -8,10 +8,10 @@ import {
   clearInstancePointer,
   instanceRoot,
   readInstancePointer,
-  resolveServiceTarget,
   shouldBakeRootEnv,
   writeInstancePointer
 } from '../src/service/instance.js'
+import { resolveServiceTarget } from '../src/service/target.js'
 
 /** A fresh HOME so `defaultRoot()`/`resolveRoot()` are deterministic. */
 function fakeHome(): string {

@@ -9,11 +9,12 @@ import { isElevated, resolveServiceAccount, type ServiceAccount } from './accoun
 import { findInstanceUnit, listInstances } from './discover.js'
 import { defaultExec } from './exec.js'
 import { cliCommand } from '../invocation.js'
-import { clearInstancePointer, resolveServiceTarget, shellArg, writeInstancePointer } from './instance.js'
+import { clearInstancePointer, shellArg, writeInstancePointer } from './instance.js'
 import { LaunchdController } from './launchd.js'
 import { stableNodePath } from './node-path.js'
 import { ScheduledTaskController } from './schtasks.js'
 import { SystemdController } from './systemd.js'
+import { resolveServiceTarget } from './target.js'
 import type { ControllerDeps, Exec, InstalledUnit, InstallOpts, ServiceController } from './types.js'
 
 export type { ServiceController, ServiceStatus, InstallOpts, InstalledUnit, Exec } from './types.js'
@@ -23,9 +24,9 @@ export {
   commandSelector,
   instanceRoot,
   readInstancePointer,
-  resolveServiceTarget,
   shouldBakeRootEnv
 } from './instance.js'
+export { resolveServiceTarget } from './target.js'
 export {
   currentAccount,
   isElevated,

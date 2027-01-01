@@ -1,6 +1,6 @@
 /** What is installed on this host, read from the OS's own unit directory — the
  *  authority on which root a service actually drives, across every scope it can
- *  live in. Kept separate from `service/index.ts` so `instance.ts` can consult it
+ *  live in. Kept separate from `service/index.ts` so `target.ts` can consult it
  *  without an import cycle. */
 import { homedir } from 'node:os'
 import { scanLaunchAgents } from './launchd.js'
