@@ -12,7 +12,7 @@ import {
   type MsTeamsAgentBots,
   type MsTeamsPlatformApp
 } from './deployment-app.js'
-import { MSTEAMS_TOKEN_SCOPE, msTeamsTokenTenant, msTeamsTokenUrl } from './provider.js'
+import { MSTEAMS_TOKEN_SCOPE, msTeamsTokenTenant, msTeamsTokenUrl } from './token.js'
 
 /** The public cloud's global Bot Connector origin, which answers member lookups for every region (teams-integration.md §4.5). */
 export const MSTEAMS_CONNECTOR_ORIGIN = 'https://smba.trafficmanager.net/teams/'

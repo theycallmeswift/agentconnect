@@ -4,14 +4,9 @@ import {
   MSTEAMS_RELAY_EGRESS_V1_FEATURE,
   type IntegrationCoreEnvelope
 } from '@agentconnect.md/protocol'
-import {
-  MSTEAMS_TOKEN_SCOPE,
-  createMsTeamsCpProvider,
-  msTeamsTokenUrl,
-  verifyMsTeamsApp,
-  type MsTeamsCreateCredentials
-} from './provider.js'
+import { createMsTeamsCpProvider, verifyMsTeamsApp, type MsTeamsCreateCredentials } from './provider.js'
 import { MSTEAMS_DEPLOYMENT_SECRET_MARKER } from './deployment-app.js'
+import { MSTEAMS_TOKEN_SCOPE, msTeamsTokenUrl } from './token.js'
 import { buildCpPlatformRegistry } from '../registry.js'
 import { buildCreateIntegrationBody } from '../../http/dto/create-integration-body.js'
 import type { BotRecord, CreateBotInput, IntegrationRecord } from '../../persistence/ports.js'

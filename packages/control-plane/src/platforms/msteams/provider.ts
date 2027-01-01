@@ -22,15 +22,8 @@ import {
   type MsTeamsAgentBots,
   type MsTeamsPlatformApp
 } from './deployment-app.js'
+import { MSTEAMS_TOKEN_SCOPE, msTeamsTokenUrl } from './token.js'
 import type { CpConfigRefusal, CpInstallTransport, CpPlatformProvider, CpValidatedIdentity } from '../provider.js'
-
-/** The Bot Framework audience a bot's outbound token is issued for. */
-export const MSTEAMS_TOKEN_SCOPE = 'https://api.botframework.com/.default'
-
-/** The tenant's own Entra token endpoint; a single-tenant bot has no other (§2). */
-export function msTeamsTokenUrl(tenantId: string): string {
-  return `https://login.microsoftonline.com/${encodeURIComponent(tenantId)}/oauth2/v2.0/token`
-}
 
 const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const Guid = (label: string) =>
@@ -139,12 +132,6 @@ function unavailable(): MsTeamsValidation {
     code: 'MSTEAMS_CHECK_UNAVAILABLE',
     message: 'AgentConnect could not reach Microsoft Entra to check this bot. Try again in a moment.'
   }
-}
-
-/** The tenant whose endpoint issues the bot's tokens: a deployment app's home tenant, recorded on its customer rows, else the tenant it serves (§8.2). */
-export function msTeamsTokenTenant(bot: Pick<BotRecord, 'externalTenantId' | 'platformConfig'>): string | null {
-  const home = bot.platformConfig?.tokenTenantId
-  return typeof home === 'string' && home ? home : bot.externalTenantId
 }
 
 /** An organization's own bot's secret row: its client secret in `botToken`, which reaches the serving daemon only. */

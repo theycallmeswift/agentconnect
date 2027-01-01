@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { msTeamsMessagesUrl } from '@agentconnect.md/protocol'
 import type { MsTeamsAgentBots, MsTeamsPlatformApp } from './deployment-app.js'
-import { MSTEAMS_TOKEN_SCOPE, msTeamsTokenUrl } from './provider.js'
+import { MSTEAMS_TOKEN_SCOPE, msTeamsTokenUrl } from './token.js'
 
 const GRAPH = 'https://graph.microsoft.com/v1.0'
 const GRAPH_SCOPE = 'https://graph.microsoft.com/.default'
